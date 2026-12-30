@@ -18,9 +18,9 @@
 | A1 | GitHub 客户端：认证、账号解析、CODEOWNERS、分页、主/二级限流、错误分类 | F4 | 1 | 覆盖限流、超时缩批、游标过期和认证失败；区分 gone 与 inaccessible；附重型 PR 压测脚本与脱敏样本 |
 | A2 | 拉取我创建的 PR（支持别名账号）并映射为领域对象 | A1 | 1 | 通过 ForgeGateway（PR）契约测试 |
 | A3 | WorkItem 与 SyncState 的 SQLite 仓储（分块写入与索引表） | F4, F5 | 1 | 通过契约测试；浅数据不覆盖详情；建 item_files/item_links 索引表；支持按块加载、全量暂存与清理 |
-| A4 | 阻塞规则 BlockerRule 全套 | F3 | 1 | 规格表每行至少一个表驱动用例（含草稿不计入轮到我与未知合并状态） |
+| A4 | 阻塞规则 BlockerRule 全套 | F3 | 1 | 规格表每行至少一个表驱动用例（含草稿与未知合并状态） |
 | A5 | 同步服务（SyncService）与 SyncScope 框架 | F4 | 1 | 重复同步幂等；apply 前调用 Checks.with_previous；单路失败隔离；账号切换暂停提示；inaccessible 保留缓存；断点续传与游标过期重启 |
-| A6 | 我的 PR 服务（MyPullRequestsService）与页面 | F7, A4 | 1 | 用假数据端到端渲染，排序与草稿折叠符合规格 |
+| A6 | 我的 PR 服务（MyPullRequestsService）与页面 | F7, A4 | 1 | 用假数据端到端渲染，非草稿排在草稿之前，排序符合规格 |
 | A8 | 「推进我的 PR」交接模板（HandoffService）与只读命令行 | A4, F7 | 1 | 通过 MyPullRequestsService 协议输出 JSON（假实现验证）；模板含头提交与安全提醒 |
 | A9 | 本机使用指标记录（UsageLog 接口、空实现与 SQLite 实现） | F4, F5 | 0.5 | 能导出访问天数、同步延迟、噪声与处理耗时指标，数据不出本机 |
 | A7 | M1 集成与真实数据核对 | A2, A3, A5, A6, P2, A8, A9 | 0.5 | 接通 SyncService 与 UsageLog；真实 PR 结论与 P2 人工判断一致；CLI 与页面输出一致；只读冒烟通过 |

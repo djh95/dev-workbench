@@ -524,6 +524,7 @@ class UserTracking:
     seen_at: datetime | None = None
     snooze: Snooze | None = None
     inbox_dismissed_at: datetime | None = None
+    inbox_dismissed_while_draft: bool = False  # 草稿态隐藏；PR 转正时自动解除隐藏
     review_dismissed_at: datetime | None = None
     followed: bool = False  # 收件箱手动关注
     review_pinned: bool = False  # 检视队列手动加入
@@ -538,10 +539,24 @@ class UserTracking:
     def snooze_until(self, until: datetime | None, since: datetime) -> UserTracking:
         raise NotImplementedError
 
-    def dismiss_inbox(self, at: datetime, irrelevant_signals: Sequence[str] = ()) -> UserTracking:
+    def dismiss_inbox(
+        self,
+        at: datetime,
+        irrelevant_signals: Sequence[str] = (),
+        *,
+        while_draft: bool = False,
+    ) -> UserTracking:
+        raise NotImplementedError
+
+    def restore_inbox(self) -> UserTracking:
+        """手动恢复被隐藏/忽略或延后的条目。"""
         raise NotImplementedError
 
     def dismiss_review(self, at: datetime) -> UserTracking:
+        raise NotImplementedError
+
+    def restore_review(self) -> UserTracking:
+        """手动恢复在检视队列中被忽略的条目。"""
         raise NotImplementedError
 
     def set_followed(self, on: bool) -> UserTracking:
@@ -818,6 +833,7 @@ class ItemCard:
     reasons: tuple[Reason, ...]
     since: datetime
     updated_at: datetime
+    is_draft: bool = False
 
 
 @dataclass(frozen=True)
@@ -826,7 +842,6 @@ class ReviewRow:
     matched_files: tuple[ChangedFile, ...]
     files_complete: bool
     checks: CheckState | None
-    is_draft: bool = False
     review_mark: ReviewMark | None = None
     large_change: bool = False
 
@@ -895,7 +910,7 @@ class SessionService(Protocol):
 
 
 class MyPullRequestsService(Protocol):
-    def list(self, viewer: Viewer) -> Sequence[ItemCard]: ...
+    def list(self, viewer: Viewer, only_hidden: bool = False) -> Sequence[ItemCard]: ...
 
 
 class ReviewService(Protocol):
@@ -903,7 +918,7 @@ class ReviewService(Protocol):
 
 
 class InboxService(Protocol):
-    def inbox(self, viewer: Viewer) -> Sequence[InboxEntry]: ...
+    def inbox(self, viewer: Viewer, only_hidden: bool = False) -> Sequence[InboxEntry]: ...
 
 
 class DetailService(Protocol):
@@ -931,8 +946,16 @@ class TrackingService(Protocol):
         viewer: Viewer,
         ref: ItemRef,
         irrelevant_signals: Sequence[str] = (),
-    ) -> UndoToken: ...
+    ) -> UndoToken:
+        """若当前条目为草稿 PR，自动记录草稿态隐藏以便转正时自动恢复。"""
+        ...
+
+    def restore_inbox(self, viewer: Viewer, ref: ItemRef) -> UndoToken:
+        """从已隐藏/已忽略或已延后状态手动恢复条目。"""
+        ...
+
     def dismiss_review(self, viewer: Viewer, ref: ItemRef) -> UndoToken: ...
+    def restore_review(self, viewer: Viewer, ref: ItemRef) -> UndoToken: ...
     def follow(self, viewer: Viewer, ref: ItemRef, on: bool) -> UndoToken: ...
     def pin_review(self, viewer: Viewer, ref: ItemRef, on: bool) -> UndoToken: ...
     def mark_review(self, viewer: Viewer, ref: ItemRef, mark: ReviewMark) -> UndoToken: ...
