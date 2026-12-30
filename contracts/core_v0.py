@@ -246,7 +246,10 @@ class Checks:
     terminal_changed_at: datetime | None = None  # PASSED <-> FAILED 翻转时刻
 
     def with_previous(self, previous: Checks | None, at: datetime) -> Checks:
-        """由领域层维护终态翻转，跨中间 PENDING 也不漏报。"""
+        """由领域层维护终态翻转，跨中间 PENDING 也不漏报。
+
+        由应用层（SyncService）在写入仓储前读取已有 Checks 并调用本方法。
+        """
         raise NotImplementedError
 
 
@@ -651,7 +654,8 @@ class SearchQuery:
 @dataclass(frozen=True)
 class FetchResult:
     patches: tuple[ItemPatch, ...]
-    missing: tuple[ItemRef, ...] = ()  # 已删除、转移或无权访问
+    gone: tuple[ItemRef, ...] = ()  # 确认已删除或转移，可清理缓存
+    inaccessible: tuple[ItemRef, ...] = ()  # 无权访问，保留缓存并记录告警，不得 forget
     cost: int = 0
 
 
@@ -782,7 +786,8 @@ class SyncStateRepository(Protocol):
 class ScopeBatch:
     batch: Batch[ItemPatch]
     members: frozenset[ItemRef]  # 本批应归入该来源的条目
-    missing: tuple[ItemRef, ...] = ()
+    gone: tuple[ItemRef, ...] = ()  # 确认已删除或转移
+    inaccessible: tuple[ItemRef, ...] = ()  # 无权访问，保留缓存不得 forget
 
 
 class SyncScope(Protocol):
