@@ -8,7 +8,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from dev_workbench.infra.paths import ensure_private_dir, ensure_private_file, restrict_owner_only
+
 BUSY_TIMEOUT_MS = 5000
+_SIDECAR_SUFFIXES = ("-wal", "-shm")
 
 
 class DatabaseError(Exception):
@@ -56,12 +59,9 @@ class Database:
 
 
 def open_readonly(path: Path) -> sqlite3.Connection:
-    """只读打开 WAL 库。库或 WAL 不存在时失败，不改成可写连接。"""
+    """只读打开库。库文件不存在时失败；没有 WAL 时仍只读打开，不改成可写连接。"""
     if not path.is_file():
         raise DatabaseError(f"database file does not exist: {path}")
-    wal_path = Path(f"{path}-wal")
-    if not wal_path.is_file():
-        raise DatabaseError(f"WAL file does not exist: {wal_path}")
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     _apply_common_pragmas(connection)
     connection.execute("PRAGMA query_only = ON")
@@ -69,10 +69,16 @@ def open_readonly(path: Path) -> sqlite3.Connection:
 
 
 def _open_writable(path: Path) -> sqlite3.Connection:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir(path.parent)
+    ensure_private_file(path)
     connection = sqlite3.connect(path, isolation_level=None)
     connection.execute("PRAGMA journal_mode = WAL")
     _apply_common_pragmas(connection)
+    restrict_owner_only(path, directory=False)
+    for suffix in _SIDECAR_SUFFIXES:
+        sidecar = Path(f"{path}{suffix}")
+        if sidecar.is_file():
+            restrict_owner_only(sidecar, directory=False)
     return connection
 
 

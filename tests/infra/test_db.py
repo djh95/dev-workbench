@@ -1,5 +1,6 @@
 import sqlite3
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -74,19 +75,36 @@ def test_writable_connection_sets_pragmas(tmp_path: Path) -> None:
     assert int(count[0]) == 1
 
 
-def test_readonly_requires_database_and_wal(tmp_path: Path) -> None:
+def test_readonly_requires_database_file(tmp_path: Path) -> None:
     missing = tmp_path / "missing.sqlite"
     with pytest.raises(DatabaseError, match="database file does not exist"):
         open_readonly(missing)
 
+
+def test_readonly_opens_without_wal_file(tmp_path: Path) -> None:
     database = Database(tmp_path / "workbench.sqlite")
     apply_migrations(database)
     database.close()
     wal_path = Path(f"{database.path}-wal")
     if wal_path.exists():
         wal_path.unlink()
-    with pytest.raises(DatabaseError, match="WAL file does not exist"):
-        open_readonly(database.path)
+    readonly = open_readonly(database.path)
+    with pytest.raises(sqlite3.Error):
+        readonly.execute("CREATE TABLE should_fail (id INTEGER PRIMARY KEY)")
+    readonly.close()
+
+
+def test_writable_database_files_are_owner_only(
+    tmp_path: Path, assert_owner_only: Callable[[Path, bool], None]
+) -> None:
+    data_dir = tmp_path / "data"
+    database = Database(data_dir / "workbench.sqlite")
+    database.connect()
+    assert_owner_only(data_dir, True)
+    assert_owner_only(database.path, False)
+    wal_path = Path(f"{database.path}-wal")
+    if wal_path.exists():
+        assert_owner_only(wal_path, False)
 
 
 def test_readonly_does_not_write(tmp_path: Path) -> None:
