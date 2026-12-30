@@ -27,6 +27,8 @@ infra/      基础设施层  数据库、平台适配、外部服务
 
 ## 目录
 
+包装路径是 `src/dev_workbench/`。导入名是 `dev_workbench`。包内模块如下：
+
 ```text
 dev_workbench/
   app.py                 组装对象、挂载页面
