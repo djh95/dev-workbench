@@ -63,7 +63,7 @@ def _create_private_key(path: Path) -> bytes:
     finally:
         os.umask(old_umask)
     try:
-        os.fchmod(fd, FILE_MODE)
+        os.chmod(path, FILE_MODE)
         os.write(fd, key)
     finally:
         os.close(fd)
