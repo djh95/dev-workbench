@@ -1,17 +1,21 @@
 """个人核心（M1–M3）模块间接口草案 v0。
 
-仅用于评审。F2–F7 实现时拆入 workbench/ 对应的层，之后删除本文件。
+仅用于评审。F2–C11 实现时拆入 workbench/ 对应的层，之后删除本文件。
 约定见 docs/interfaces.md。
 """
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum, StrEnum
 from typing import Protocol
+
+_SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 
 class Unknown(Enum):
@@ -42,6 +46,10 @@ class ForgeUnavailableError(WorkbenchError): ...
 class RequestTooLargeError(ForgeUnavailableError): ...
 
 
+class CursorExpiredError(WorkbenchError):
+    """分页游标过期或失效，同步器应清除断点并重启本轮。"""
+
+
 class RateLimitedError(WorkbenchError):
     def __init__(self, retry_at: datetime) -> None:
         super().__init__(f"rate limited until {retry_at.isoformat()}")
@@ -51,17 +59,49 @@ class RateLimitedError(WorkbenchError):
 # ---------- 值对象 ----------
 
 
+class ItemKind(StrEnum):
+    PULL_REQUEST = "pull_request"
+    ISSUE = "issue"
+
+
+@dataclass(frozen=True)
+class CommitSha:
+    """经校验的提交号，供传参给子进程和状态比较使用。"""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        if not _COMMIT_SHA_RE.fullmatch(self.value):
+            raise InvalidInputError(f"invalid commit sha: {self.value!r}")
+
+
 @dataclass(frozen=True)
 class RepoRef:
     forge: str
     owner: str
     name: str
 
+    def __post_init__(self) -> None:
+        for label, part in (
+            ("forge", self.forge),
+            ("owner", self.owner),
+            ("name", self.name),
+        ):
+            if not _SAFE_SEGMENT_RE.fullmatch(part) or part in {".", ".."}:
+                raise InvalidInputError(f"invalid repo {label}: {part!r}")
+
 
 @dataclass(frozen=True)
 class ItemRef:
+    """包含 kind 以兼容 PR/MR 与 Issue 编号独立的平台（如 GitLab）。"""
+
     repo: RepoRef
+    kind: ItemKind
     number: int
+
+    def __post_init__(self) -> None:
+        if self.number <= 0:
+            raise InvalidInputError(f"invalid item number: {self.number}")
 
 
 @dataclass(frozen=True)
@@ -72,11 +112,6 @@ class Account:
     id: str
     login: str = field(compare=False)
     is_bot: bool = field(default=False, compare=False)
-
-
-class ItemKind(StrEnum):
-    PULL_REQUEST = "pull_request"
-    ISSUE = "issue"
 
 
 class ItemState(StrEnum):
@@ -135,12 +170,38 @@ class ReviewMark(StrEnum):
     DONE = "done"
 
 
+class ReviewStatus(StrEnum):
+    CLOSED = "closed"
+    IGNORED = "ignored"
+    UNREVIEWED = "unreviewed"
+    NEEDS_REREVIEW = "needs_rereview"
+    NEW_REPLY = "new_reply"
+    APPROVED = "approved"
+    WAITING_AUTHOR = "waiting_author"
+    DONE = "done"
+    PARTIAL = "partial"
+
+
+@dataclass(frozen=True)
+class Mention:
+    """一次 @ 我的证据（可能来自正文、评论、评审或线程回复）。"""
+
+    at: datetime
+    url: str | None = None
+
+
+@dataclass(frozen=True)
+class UndoToken:
+    """服务端颁发的短期撤销令牌，供无状态 HTTP 请求撤销操作。"""
+
+    value: str
+
+
 # ---------- 分块数据（ForgeGateway 与仓储之间传递） ----------
 
 
 @dataclass(frozen=True)
 class Summary:
-    kind: ItemKind
     title: str
     body: str
     url: str
@@ -152,7 +213,8 @@ class Summary:
     labels: tuple[str, ...] = ()
     assignees: tuple[Account, ...] = ()
     is_draft: bool = False
-    head_sha: str | None = None
+    head_sha: CommitSha | None = None
+    head_committed_at: datetime | None = None  # 用于判定头提交之后是否已触发 CI
 
 
 @dataclass(frozen=True)
@@ -166,22 +228,48 @@ class ChangedFile:
 class Files:
     files: tuple[ChangedFile, ...]
     complete: bool = True
+    total_count: int | None = None  # 平台报告的总变更文件数，用于判断大范围重构
+
+
+@dataclass(frozen=True)
+class FailedCheck:
+    name: str
+    url: str | None = None
 
 
 @dataclass(frozen=True)
 class Checks:
     state: CheckState
     mergeable: Mergeable | Unknown
-    failed: tuple[str, ...] = ()
-    changed_at: datetime | None = None  # 由仓储在 state 翻转时填写
+    failed: tuple[FailedCheck, ...] = ()
+    last_terminal_state: CheckState | None = None  # 最近一次 PASSED 或 FAILED
+    terminal_changed_at: datetime | None = None  # PASSED <-> FAILED 翻转时刻
+
+    def with_previous(self, previous: Checks | None, at: datetime) -> Checks:
+        """由领域层维护终态翻转，跨中间 PENDING 也不漏报。
+
+        由应用层（SyncService）在写入仓储前读取已有 Checks 并调用本方法。
+        """
+        raise NotImplementedError
 
 
 @dataclass(frozen=True)
 class Review:
+    id: str
     author: Account | None
     kind: ReviewKind
-    commit_sha: str | None
+    commit_sha: CommitSha | None
     submitted_at: datetime
+    body: str = ""
+    url: str | None = None
+
+
+@dataclass(frozen=True)
+class ThreadComment:
+    author: Account | None
+    at: datetime
+    body: str = ""
+    url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -189,8 +277,7 @@ class Thread:
     id: str
     path: str | None
     resolved: bool
-    participants: tuple[Account | None, ...]  # 每条发言一项，首个为发起人
-    last_at: datetime
+    comments: tuple[ThreadComment, ...]  # 时间升序，首条为发起人
     url: str
 
 
@@ -210,7 +297,7 @@ class Activity:
     body: str = ""
     url: str | None = None
     target: Account | None = None  # 被指派或被请求评审的人
-    commit_sha: str | None = None  # PUSH 之后的头提交
+    commit_sha: CommitSha | None = None  # PUSH 之后的头提交
 
 
 @dataclass(frozen=True)
@@ -221,7 +308,10 @@ class Activities:
 
 @dataclass(frozen=True)
 class Link:
-    """source 修复、引用或重复 target。两端的 Links 都包含它。"""
+    """有向关联边：source 修复、引用或重复 target。
+
+    仓储以独立边表保存，按 source 或 target 双向查询，不要求对端条目已存在缓存中。
+    """
 
     kind: LinkKind
     source: ItemRef
@@ -249,13 +339,13 @@ class Part(StrEnum):
 class Fetched[T: PartData]:
     data: T
     fetched_at: datetime
-    head_sha: str | None = None
+    head_sha: CommitSha | None = None
 
 
 @dataclass(frozen=True)
 class PartStamp:
     fetched_at: datetime
-    head_sha: str | None = None
+    head_sha: CommitSha | None = None
 
 
 @dataclass(frozen=True)
@@ -276,13 +366,17 @@ class ItemPatch:
 
 @dataclass(frozen=True)
 class Viewer:
-    """本机使用者的视角。owner_id 是个人数据的归属键。"""
+    """本机使用者的跨仓库视角。owner_id 是个人数据的归属键。"""
 
     owner_id: str
     me: Account
     aliases: tuple[Account, ...] = ()
     watched_paths: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=dict)
     keywords: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=dict)
+
+    @property
+    def all_accounts(self) -> frozenset[Account]:
+        return frozenset((self.me, *self.aliases))
 
     def owns(self, account: Account | None) -> bool:
         raise NotImplementedError
@@ -293,13 +387,18 @@ class Viewer:
 
 @dataclass(frozen=True)
 class RepoPolicy:
-    ci_trigger: str | None = None
+    ci_trigger_command: str | None = None  # 例如 "/ci run"（头提交后的人类评论）
+    ci_prompt_pattern: str | None = None  # 可选：机器人提示需要触发 CI 的匹配文本
     require_up_to_date: bool = False
-    maintainer_labels: frozenset[str] = frozenset()
+    maintainer_labels: frozenset[str] = frozenset()  # 命中表示等待维护者处理
     bot_logins: frozenset[str] = frozenset()
     stale_review_after: timedelta = timedelta(days=5)
+    large_change_files: int = 50  # 超过该文件数在检视队列单独折叠
     ignored_paths: tuple[str, ...] = ()  # 不参与「改同一文件」判断
     issue_types: Mapping[str, IssueType] = field(default_factory=dict)
+
+    def is_bot(self, account: Account | None) -> bool:
+        raise NotImplementedError
 
 
 class RepositoryCatalog(Protocol):
@@ -339,8 +438,8 @@ class WorkItem(ABC):
     def involves(self, viewer: Viewer) -> bool:
         raise NotImplementedError
 
-    def mentions(self, viewer: Viewer) -> Activity | None:
-        """最近一次 @ 我的活动；正文提及也折算为一条。"""
+    def last_mention(self, viewer: Viewer, policy: RepoPolicy) -> Mention | None:
+        """最近一次人类 @ 我的位置（含正文、评论、评审和线程回复）。"""
         raise NotImplementedError
 
     def last_human_activity(self, policy: RepoPolicy) -> Activity | None:
@@ -400,13 +499,11 @@ class RelevanceContext:
     my_items: frozenset[ItemRef]
     my_open_files: Mapping[RepoRef, frozenset[str]]
     followed: frozenset[ItemRef]
-    policy: RepoPolicy
+    catalog: RepositoryCatalog
 
 
 class RelevanceSignal(Protocol):
-    def match(
-        self, item: WorkItem, viewer: Viewer, ctx: RelevanceContext
-    ) -> Reason | None: ...
+    def match(self, item: WorkItem, viewer: Viewer, ctx: RelevanceContext) -> Reason | None: ...
 
 
 # ---------- 个人状态 ----------
@@ -420,33 +517,80 @@ class Snooze:
 
 @dataclass(frozen=True)
 class UserTracking:
+    """个人状态。收件箱忽略与检视队列忽略、关注与手动入队彼此独立。"""
+
     owner_id: str
     ref: ItemRef
     seen_at: datetime | None = None
     snooze: Snooze | None = None
-    dismissed_at: datetime | None = None
-    followed: bool = False
+    inbox_dismissed_at: datetime | None = None
+    inbox_dismissed_while_draft: bool = False  # 草稿态隐藏；PR 转正时自动解除隐藏
+    review_dismissed_at: datetime | None = None
+    followed: bool = False  # 收件箱手动关注
+    review_pinned: bool = False  # 检视队列手动加入
     review_mark: ReviewMark | None = None
-    marked_sha: str | None = None
+    marked_sha: CommitSha | None = None
     marked_at: datetime | None = None
     false_positives: tuple[str, ...] = ()  # 被标为「无关」的信号代码
 
-    # 状态变更方法返回新实例，由 B1 实现。
-    def is_visible(self, item: WorkItem, viewer: Viewer, now: datetime) -> bool:
+    def mark_seen(self, at: datetime) -> UserTracking:
+        raise NotImplementedError
+
+    def snooze_until(self, until: datetime | None, since: datetime) -> UserTracking:
+        raise NotImplementedError
+
+    def dismiss_inbox(
+        self,
+        at: datetime,
+        irrelevant_signals: Sequence[str] = (),
+        *,
+        while_draft: bool = False,
+    ) -> UserTracking:
+        raise NotImplementedError
+
+    def restore_inbox(self) -> UserTracking:
+        """手动恢复被隐藏/忽略或延后的条目。"""
+        raise NotImplementedError
+
+    def dismiss_review(self, at: datetime) -> UserTracking:
+        raise NotImplementedError
+
+    def restore_review(self) -> UserTracking:
+        """手动恢复在检视队列中被忽略的条目。"""
+        raise NotImplementedError
+
+    def set_followed(self, on: bool) -> UserTracking:
+        raise NotImplementedError
+
+    def set_review_pinned(self, on: bool) -> UserTracking:
+        raise NotImplementedError
+
+    def set_review_mark(
+        self, mark: ReviewMark, head_sha: CommitSha | None, at: datetime
+    ) -> UserTracking:
+        raise NotImplementedError
+
+    def is_visible(self, item: WorkItem, viewer: Viewer, policy: RepoPolicy, now: datetime) -> bool:
         raise NotImplementedError
 
 
 @dataclass(frozen=True)
 class ReviewProgress:
-    status: str
+    status: ReviewStatus
     my_turn: bool
     since: datetime
-    last_reviewed_sha: str | None = None
+    last_reviewed_sha: CommitSha | None = None
     matched_files: tuple[ChangedFile, ...] = ()
+    possible_match: bool = False  # 文件列表不完整且未命中已知文件时为 True
 
     @classmethod
     def of(
-        cls, pr: PullRequest, viewer: Viewer, tracking: UserTracking, now: datetime
+        cls,
+        pr: PullRequest,
+        viewer: Viewer,
+        tracking: UserTracking,
+        policy: RepoPolicy,
+        now: datetime,
     ) -> ReviewProgress | None:
         """不在队列中时返回 None。"""
         raise NotImplementedError
@@ -463,16 +607,27 @@ class Clock(Protocol):
 class Batch[T]:
     items: tuple[T, ...]
     next_cursor: str | None  # None 表示已到末尾
+    total_count: int | None = None  # 平台可提供时填写，用于进度显示
     cost: int = 0
 
 
 class ForgeGateway(Protocol):
     def current_account(self) -> Account: ...
 
+    def resolve_account(self, login: str) -> Account | None:
+        """将配置中的账号登录名解析为带稳定 ID 的 Account。"""
+        ...
+
     def authored(
-        self, kind: ItemKind, closed_since: datetime | None, cursor: str | None
+        self,
+        account: Account,
+        kind: ItemKind,
+        repos: frozenset[RepoRef],
+        closed_since: datetime | None,
+        cursor: str | None,
     ) -> Batch[ItemPatch]:
-        """closed_since 为 None 时列出开放条目，否则列出该时刻后关闭或合并的条目。"""
+        """closed_since 为 None 时列出开放条目，否则列出该时刻后关闭或合并的条目。
+        repos 为空表示不限仓库。"""
         ...
 
     def search(self, query: SearchQuery, cursor: str | None) -> Batch[ItemPatch]:
@@ -480,9 +635,15 @@ class ForgeGateway(Protocol):
         ...
 
     def updated_in_repo(
-        self, repo: RepoRef, kind: ItemKind, since: datetime | None, cursor: str | None
+        self,
+        repo: RepoRef,
+        kind: ItemKind,
+        since: datetime | None,
+        cursor: str | None,
+        parts: frozenset[Part] = frozenset({Part.SUMMARY}),
     ) -> Batch[ItemPatch]:
-        """按更新时间倒序。since 为 None 时只列开放条目，否则也含之后关闭的条目。"""
+        """按更新时间倒序。since 为 None 时只列开放条目，否则也含之后关闭的条目。
+        parts 至少包含 SUMMARY，路径扫描可传 {SUMMARY, FILES} 以单次批量拉取。"""
         ...
 
     def fetch(self, refs: Sequence[ItemRef], parts: frozenset[Part]) -> FetchResult: ...
@@ -500,7 +661,7 @@ class Involvement(StrEnum):
 @dataclass(frozen=True)
 class SearchQuery:
     involves: Account | None = None
-    how: frozenset[Involvement] = frozenset()  # 空表示全部
+    how: Involvement | None = None  # 单种参与方式；需要多种时由调用方拆分查询
     repo: RepoRef | None = None
     kind: ItemKind | None = None
     keyword: str | None = None
@@ -510,7 +671,8 @@ class SearchQuery:
 @dataclass(frozen=True)
 class FetchResult:
     patches: tuple[ItemPatch, ...]
-    missing: tuple[ItemRef, ...] = ()  # 已删除、转移或无权访问
+    gone: tuple[ItemRef, ...] = ()  # 确认已删除或转移，可清理缓存
+    inaccessible: tuple[ItemRef, ...] = ()  # 无权访问，保留缓存并记录告警，不得 forget
     cost: int = 0
 
 
@@ -520,26 +682,64 @@ class ItemFilter:
     kind: ItemKind | None = None
     states: frozenset[ItemState] = frozenset({ItemState.OPEN})
     scope: str | None = None
-    author: Account | None = None
+    authors: frozenset[Account] = frozenset()  # 空表示不限，支持 me + aliases
     closed_since: datetime | None = None
+    mergeable_unknown_only: bool = False
+    missing_parts: frozenset[Part] = frozenset()
 
 
 class WorkItemRepository(Protocol):
     def apply(self, patches: Sequence[ItemPatch]) -> None:
         """原子、幂等；逐块比较 fetched_at，旧数据不覆盖新数据。
-        新条目必须带 SUMMARY，否则抛 InvalidInputError。"""
+        新条目必须带 SUMMARY，否则抛 InvalidInputError。
+        LINKS 写入独立有向边表，不要求对端条目已存在。"""
         ...
 
-    def get(self, ref: ItemRef) -> WorkItem | None: ...
-    def stamps(
-        self, refs: Sequence[ItemRef]
-    ) -> Mapping[ItemRef, Mapping[Part, PartStamp]]: ...
-    def forget(self, refs: Sequence[ItemRef]) -> None: ...
-    def query(self, flt: ItemFilter) -> Sequence[WorkItem]: ...
-    def set_scope(self, scope: str, refs: frozenset[ItemRef]) -> None: ...
+    def get(self, ref: ItemRef, parts: frozenset[Part] | None = None) -> WorkItem | None:
+        """parts 为 None 时加载全部已有块；否则仅加载 SUMMARY 与指定块。"""
+        ...
+
+    def stamps(self, refs: Sequence[ItemRef]) -> Mapping[ItemRef, Mapping[Part, PartStamp]]: ...
+
+    def forget(self, refs: Sequence[ItemRef]) -> None:
+        """仅删除条目缓存与索引，不得删除 UserTracking 等个人数据。"""
+        ...
+
+    def query(
+        self, flt: ItemFilter, parts: frozenset[Part] | None = None
+    ) -> Sequence[WorkItem]: ...
+
+    def find_open_by_files(
+        self,
+        repo: RepoRef,
+        paths: frozenset[str],
+        exclude: ItemRef | None = None,
+        limit: int = 5,
+    ) -> Sequence[WorkItem]:
+        """利用文件路径索引表查询改了相同文件的开放 PR。"""
+        ...
+
+    def links_of(self, ref: ItemRef) -> tuple[Link, ...]:
+        """返回以 ref 为 source 或 target 的全部有向边。"""
+        ...
+
     def add_to_scope(self, scope: str, refs: frozenset[ItemRef]) -> None: ...
+
+    def stage_scope_members(self, scope: str, run_id: str, refs: frozenset[ItemRef]) -> None:
+        """全量轮次每批追加暂存成员，避免整包序列化 O(N^2) 写放大。"""
+        ...
+
+    def commit_scope_run(self, scope: str, run_id: str) -> None:
+        """原子地用该 run_id 的暂存成员替换 scope 成员，并清理暂存表。"""
+        ...
+
     def scopes_of(self, ref: ItemRef) -> frozenset[str]: ...
+
     def purge_closed(self, before: datetime, keep: frozenset[ItemRef]) -> int: ...
+
+    def purge_stale_files(self, before: datetime, keep: frozenset[ItemRef]) -> int:
+        """清理超过保留期且不在 keep 中的文件列表块。"""
+        ...
 
 
 class TrackingRepository(Protocol):
@@ -558,9 +758,9 @@ class TrackingRepository(Protocol):
 class SyncState:
     watermark: datetime | None = None
     resume_cursor: str | None = None
+    run_id: str | None = None  # 全量轮次暂存成员标识
     run_started_at: datetime | None = None
     last_reconciled_at: datetime | None = None
-    seen_in_run: frozenset[ItemRef] = frozenset()  # 全量轮次续传时保留已见成员
 
 
 @dataclass(frozen=True)
@@ -569,16 +769,28 @@ class SyncStatus:
     last_success_at: datetime | None
     duration: timedelta | None = None
     fetched: int = 0
+    progress_total: int | None = None
     cost: int = 0
     error_code: str | None = None
+    retry_at: datetime | None = None
     running: bool = False
 
 
 class UsageLog(Protocol):
+    """本机指标记录。surface 为页面或分组标识（如 "my_prs"、"inbox:watch"）。"""
+
     def record_visit(self, at: datetime) -> None: ...
     def record_sync(self, status: SyncStatus) -> None: ...
     def record_lag(self, scope: str, lag: timedelta) -> None: ...
-    def record_shown(self, ref: ItemRef, group: InboxGroup, at: datetime) -> None: ...
+    def record_shown(self, ref: ItemRef, surface: str, at: datetime) -> None: ...
+    def record_irrelevant(
+        self,
+        ref: ItemRef,
+        surface: str,
+        signal_codes: Sequence[str],
+        at: datetime,
+    ) -> None: ...
+    def record_acted(self, ref: ItemRef, surface: str, wait: timedelta, at: datetime) -> None: ...
     def export(self) -> str: ...
 
 
@@ -593,7 +805,8 @@ class SyncStateRepository(Protocol):
 class ScopeBatch:
     batch: Batch[ItemPatch]
     members: frozenset[ItemRef]  # 本批应归入该来源的条目
-    missing: tuple[ItemRef, ...] = ()
+    gone: tuple[ItemRef, ...] = ()  # 确认已删除或转移
+    inaccessible: tuple[ItemRef, ...] = ()  # 无权访问，保留缓存不得 forget
 
 
 class SyncScope(Protocol):
@@ -605,7 +818,7 @@ class SyncScope(Protocol):
     def interval(self) -> timedelta: ...
     @property
     def enumerates_all(self) -> bool:
-        """为 True 时，一轮结束后用结果整体替换成员。"""
+        """为 True 时，一轮结束后用暂存成员整体替换来源成员。"""
         ...
 
     def next_batch(
@@ -619,7 +832,6 @@ class SyncScope(Protocol):
 @dataclass(frozen=True)
 class ItemCard:
     ref: ItemRef
-    kind: ItemKind
     title: str
     url: str
     status: str  # 稳定状态码
@@ -627,6 +839,7 @@ class ItemCard:
     reasons: tuple[Reason, ...]
     since: datetime
     updated_at: datetime
+    is_draft: bool = False
 
 
 @dataclass(frozen=True)
@@ -635,6 +848,7 @@ class ReviewRow:
     matched_files: tuple[ChangedFile, ...]
     files_complete: bool
     checks: CheckState | None
+    review_mark: ReviewMark | None = None
     large_change: bool = False
 
 
@@ -670,12 +884,26 @@ class Relation:
 
 
 @dataclass(frozen=True)
+class ItemDetail:
+    item: WorkItem
+    tracking: UserTracking
+    status: str | None
+    turn: Turn
+    reasons: tuple[Reason, ...]
+
+
+@dataclass(frozen=True)
 class Diagnosis:
     ref: ItemRef
     found: bool
-    scopes: frozenset[str]
-    matched: tuple[Reason, ...]
-    excluded_by: tuple[Reason, ...]
+    title: str | None = None
+    url: str | None = None
+    state: ItemState | None = None
+    scopes: frozenset[str] = frozenset()
+    part_stamps: Mapping[Part, PartStamp] = field(default_factory=dict)
+    matched: tuple[Reason, ...] = ()
+    unmatched: tuple[Reason, ...] = ()
+    excluded_by: tuple[Reason, ...] = ()
 
 
 class HandoffKind(StrEnum):
@@ -688,7 +916,7 @@ class SessionService(Protocol):
 
 
 class MyPullRequestsService(Protocol):
-    def list(self, viewer: Viewer) -> Sequence[ItemCard]: ...
+    def list(self, viewer: Viewer, only_hidden: bool = False) -> Sequence[ItemCard]: ...
 
 
 class ReviewService(Protocol):
@@ -698,16 +926,18 @@ class ReviewService(Protocol):
 
 
 class InboxService(Protocol):
-    def inbox(self, viewer: Viewer) -> Sequence[InboxEntry]: ...
+    def inbox(self, viewer: Viewer, only_hidden: bool = False) -> Sequence[InboxEntry]: ...
 
 
 class DetailService(Protocol):
-    def detail(self, viewer: Viewer, ref: ItemRef) -> WorkItem: ...
+    def detail(self, viewer: Viewer, ref: ItemRef) -> ItemDetail: ...
     def related(self, viewer: Viewer, ref: ItemRef) -> Sequence[Relation]: ...
 
 
 class DiagnosisService(Protocol):
-    def diagnose(self, viewer: Viewer, url: str) -> Diagnosis: ...
+    def diagnose(self, viewer: Viewer, url: str) -> Diagnosis:
+        """链接格式无效时抛 InvalidInputError。"""
+        ...
 
 
 class HandoffService(Protocol):
@@ -715,27 +945,40 @@ class HandoffService(Protocol):
 
 
 class TrackingService(Protocol):
-    """每个修改都返回修改前的状态，供撤销使用。"""
+    """每个修改都返回服务端颁发的撤销令牌，供无状态 HTTP 请求撤销。"""
 
-    def mark_seen(self, viewer: Viewer, ref: ItemRef) -> UserTracking: ...
-    def snooze(
-        self, viewer: Viewer, ref: ItemRef, until: datetime | None
-    ) -> UserTracking: ...
-    def dismiss(
-        self, viewer: Viewer, ref: ItemRef, irrelevant: bool = False
-    ) -> UserTracking: ...
-    def follow(self, viewer: Viewer, ref: ItemRef, on: bool) -> UserTracking: ...
-    def mark_review(
-        self, viewer: Viewer, ref: ItemRef, mark: ReviewMark
-    ) -> UserTracking: ...
-    def restore(self, viewer: Viewer, previous: UserTracking) -> None:
-        """previous.owner_id 与 viewer 不符时抛 InvalidInputError。"""
+    def mark_seen(self, viewer: Viewer, ref: ItemRef) -> UndoToken: ...
+    def snooze(self, viewer: Viewer, ref: ItemRef, until: datetime | None) -> UndoToken: ...
+    def dismiss_inbox(
+        self,
+        viewer: Viewer,
+        ref: ItemRef,
+        irrelevant_signals: Sequence[str] = (),
+    ) -> UndoToken:
+        """若当前条目为草稿 PR，自动记录草稿态隐藏以便转正时自动恢复。"""
+        ...
+
+    def restore_inbox(self, viewer: Viewer, ref: ItemRef) -> UndoToken:
+        """从已隐藏/已忽略或已延后状态手动恢复条目。"""
+        ...
+
+    def dismiss_review(self, viewer: Viewer, ref: ItemRef) -> UndoToken: ...
+    def restore_review(self, viewer: Viewer, ref: ItemRef) -> UndoToken: ...
+    def follow(self, viewer: Viewer, ref: ItemRef, on: bool) -> UndoToken: ...
+    def pin_review(self, viewer: Viewer, ref: ItemRef, on: bool) -> UndoToken: ...
+    def mark_review(self, viewer: Viewer, ref: ItemRef, mark: ReviewMark) -> UndoToken: ...
+    def undo(self, viewer: Viewer, token: UndoToken) -> None:
+        """令牌不存在、已过期或归属与 viewer 不符时抛 InvalidInputError。"""
         ...
 
 
 class SyncService(Protocol):
     def request_run(self, scope: str | None = None) -> bool:
         """非阻塞；已在运行时返回 False。"""
+        ...
+
+    def run_once(self, scope: str | None = None) -> Sequence[SyncStatus]:
+        """阻塞执行一轮，供命令行与冒烟测试使用。"""
         ...
 
     def status(self) -> Sequence[SyncStatus]: ...
@@ -748,6 +991,7 @@ class Page(ABC):
     path: str
     title_key: str
     order: int
+    required_capability: str | None = None
 
     @abstractmethod
     def router(self) -> object:

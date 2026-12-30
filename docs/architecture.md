@@ -41,8 +41,8 @@ workbench/
     sync.py  review.py  inbox.py  access.py  notify.py
   domain/
     shared/              值对象、错误
-    code/                Repository、WorkItem、PullRequest、Issue
-    people/              User、Viewer、Role、Capability
+    code/                WorkItem、PullRequest、Issue、RepoPolicy
+    people/              Viewer（M4 补 User、Role、Capability）
     tracking/            UserTracking、ReviewProgress
     community/           Module、TriageBoard（M5）
     notify/              Notification、Delivery、AccountLink（M6）
@@ -62,16 +62,16 @@ tests/
 - 每个功能页面是独立包，继承 `Page`，声明路径、标题、所需能力和路由。
 - 页面包之间不互相导入，公共部分放 `components/`。
 - 页面只通过应用服务取数据，用自己的视图模型渲染，模板不直接接触实体。
-- 界面文案集中存放，便于切换语言。
+- 界面文案按页面包分文件集中管理，避免多页面并行改同一文件，也便于切换语言。
 - 首页需要多个来源的卡片时，各来源实现同一个 `InboxSource` 接口，由 `app.py` 注入。
 
 ## 一次请求
 
 ```text
 ReviewQueuePage → ReviewService.queue(viewer)
-  → Features.require(REVIEW_QUEUE)
-  → WorkItemRepository.open_pull_requests(repo)
-  → ReviewProgress.of(pr, viewer, tracking)
+  → 能力检查（M4 起按 Page.required_capability 控制）
+  → WorkItemRepository.query(ItemFilter(...), parts={FILES, CHECKS, REVIEWS})
+  → ReviewProgress.of(pr, viewer, tracking, policy, now)
   → ReviewQueueViewModel → 模板渲染
 ```
 
@@ -103,12 +103,12 @@ ReviewQueuePage → ReviewService.queue(viewer)
 
 备份范围以 [storage-sync](specs/storage-sync.md) 为准。个人数据按账号区分。
 
-派生状态（阻塞原因、检视状态）在个人核心阶段读取时计算。
+派生状态（阻塞原因、检视状态）在个人核心阶段读取时计算；为满足大仓库（上万开放 PR）下首页 1 秒内响应，仓储查询支持按分块裁剪加载，并为文件路径和关联关系建立索引。
 进入社区看板或自定义视图阶段后，在数据或个人状态变化时重算并存为带规则版本的缓存。
 
 ## 运行
 
 - 每个数据目录只允许一个后台实例，用文件锁保证；重复启动时直接打开已有实例。
 - 使用固定的默认端口，被占用时提示。
-- 同步在后台线程执行。写库用短事务，不在事务内等待网络。
+- 同步在后台线程执行，与 Web 请求并发访问数据库；连接不跨线程共享，写库用短事务且不在事务内等待网络，避免并发锁冲突。
 - 页面只读本地数据，首页目标 1 秒内。
