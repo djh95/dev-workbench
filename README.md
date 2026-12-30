@@ -1,6 +1,6 @@
 # dev-workbench
 
-面向开发者、Maintainer 和管理者的研发协作工作台：PR 卡在哪、该看什么、社区里哪些事没人管。
+在本机运行的开源研发工作台。首先服务于在大型仓库中贡献代码、关注特定模块的开发者：我的 PR 卡在哪、哪些 PR 该我看、谁在等我回复。后续扩展到 Maintainer 和管理者的社区分诊。
 
 当前状态：只有设计文档，尚未开始实现。下一步见 [docs/tasks.md](docs/tasks.md)。
 
@@ -11,6 +11,7 @@
 | [overview](docs/overview.md) | 目标、范围、成功标准、不做清单 |
 | [roadmap](docs/roadmap.md) | 里程碑、工期、产物、继续或停止的条件 |
 | [tasks](docs/tasks.md) | 任务拆分、依赖与领取方式 |
+| [collaboration](docs/collaboration.md) | 人与 Agent 之间的沟通约定 |
 | [architecture](docs/architecture.md) | 分层、页面隔离、扩展点 |
 | [domain](docs/domain.md) | 领域对象与接口 |
 | [security](docs/security.md) | 安全与数据边界 |
@@ -23,6 +24,7 @@
 - [my-prs](docs/specs/my-prs.md)：我的 PR
 - [review-queue](docs/specs/review-queue.md)：待我检视
 - [inbox](docs/specs/inbox.md)：收件箱、相关条目、关联列表
+- [handoff](docs/specs/handoff.md)：交给代理与命令行
 - [views](docs/specs/views.md)：自定义视图
 - [setup](docs/specs/setup.md)：安装与首次向导
 - [storage-sync](docs/specs/storage-sync.md)：配置共享与备份
@@ -35,4 +37,8 @@
 
 ## 约定
 
-个人配置、数据和凭据放在仓库之外。
+个人配置、数据和凭据放在仓库之外。本工具不收集遥测数据。
+
+## 许可证
+
+[Apache-2.0](LICENSE)

@@ -23,7 +23,7 @@ Notification ── WorkItem, recipient ── * Delivery
 |---|---|---|
 | `Repository` | 平台、名称、仓库约定 | `contains(path)`、`policy` |
 | `WorkItem`（抽象） | 标识、标题、作者、状态、活动、链接 | `involves(viewer)`、`mentions(viewer)`、`last_human_activity()`、`is_stale(now, days)` |
-| `PullRequest` | 头提交、变更、检查、评审 | `blockers(now)`、`reviews_by(account)`、`touches(paths)` |
+| `PullRequest` | 头提交、变更、检查、评审 | `blockers(viewer, now)`、`reviews_by(account)`、`touches(paths)` |
 | `Issue` | 类型、标签 | `classify()`、`linked_fixes()` |
 | `User` | 本机身份、偏好 | `viewer_for(repo)`、`can(capability, repo)` |
 | `UserTracking` | 已读位置、延后、忽略、检视标记 | `mark_seen()`、`snooze()`、`dismiss()`、`is_visible(item, now)` |
@@ -34,6 +34,7 @@ Notification ── WorkItem, recipient ── * Delivery
 ## 值对象
 
 不可变，按值比较，创建时校验：`ItemRef`、`RepoRef`、`CommitSha`、`FilePath`、`PathSet`、`TimeWindow`、`Reason`。
+`ItemRef` 由平台、仓库和编号组成，唯一确定一个条目。
 平台给不出的信息用显式的 `UNKNOWN` 表示。
 
 ## 领域策略
@@ -59,7 +60,7 @@ Notification ── WorkItem, recipient ── * Delivery
 - 账号关联对象见 [account-links](specs/account-links.md)。
 - `Clock`
 
-接口按用例需要定义，不做通用的万能仓储。
+接口按用例需要定义，不做通用的万能仓储。仓储和平台接口同时服务于测试替身与并行开发。
 
 ## 面向对象的边界
 
