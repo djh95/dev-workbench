@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum, StrEnum
-from typing import Generic, Protocol, TypeVar
+from typing import Protocol
 
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
@@ -31,26 +31,26 @@ UNKNOWN = Unknown.UNKNOWN
 class WorkbenchError(Exception): ...
 
 
-class NotFound(WorkbenchError): ...
+class NotFoundError(WorkbenchError): ...
 
 
-class InvalidInput(WorkbenchError): ...
+class InvalidInputError(WorkbenchError): ...
 
 
-class AuthExpired(WorkbenchError): ...
+class AuthExpiredError(WorkbenchError): ...
 
 
-class ForgeUnavailable(WorkbenchError): ...
+class ForgeUnavailableError(WorkbenchError): ...
 
 
-class RequestTooLarge(ForgeUnavailable): ...
+class RequestTooLargeError(ForgeUnavailableError): ...
 
 
-class CursorExpired(WorkbenchError):
+class CursorExpiredError(WorkbenchError):
     """分页游标过期或失效，同步器应清除断点并重启本轮。"""
 
 
-class RateLimited(WorkbenchError):
+class RateLimitedError(WorkbenchError):
     def __init__(self, retry_at: datetime) -> None:
         super().__init__(f"rate limited until {retry_at.isoformat()}")
         self.retry_at = retry_at
@@ -72,7 +72,7 @@ class CommitSha:
 
     def __post_init__(self) -> None:
         if not _COMMIT_SHA_RE.fullmatch(self.value):
-            raise InvalidInput(f"invalid commit sha: {self.value!r}")
+            raise InvalidInputError(f"invalid commit sha: {self.value!r}")
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,7 @@ class RepoRef:
             ("name", self.name),
         ):
             if not _SAFE_SEGMENT_RE.fullmatch(part) or part in {".", ".."}:
-                raise InvalidInput(f"invalid repo {label}: {part!r}")
+                raise InvalidInputError(f"invalid repo {label}: {part!r}")
 
 
 @dataclass(frozen=True)
@@ -101,7 +101,7 @@ class ItemRef:
 
     def __post_init__(self) -> None:
         if self.number <= 0:
-            raise InvalidInput(f"invalid item number: {self.number}")
+            raise InvalidInputError(f"invalid item number: {self.number}")
 
 
 @dataclass(frozen=True)
@@ -323,9 +323,7 @@ class Links:
     items: tuple[Link, ...]
 
 
-PartData = Summary | Files | Checks | Reviews | Activities | Links
-P = TypeVar("P", bound=PartData)
-T = TypeVar("T")
+type PartData = Summary | Files | Checks | Reviews | Activities | Links
 
 
 class Part(StrEnum):
@@ -338,8 +336,8 @@ class Part(StrEnum):
 
 
 @dataclass(frozen=True)
-class Fetched(Generic[P]):
-    data: P
+class Fetched[T: PartData]:
+    data: T
     fetched_at: datetime
     head_sha: CommitSha | None = None
 
@@ -491,7 +489,9 @@ class PullRequest(WorkItem):
 
 
 class BlockerRule(Protocol):
-    def evaluate(self, pr: PullRequest, viewer: Viewer, policy: RepoPolicy, now: datetime) -> Blocker | None: ...
+    def evaluate(
+        self, pr: PullRequest, viewer: Viewer, policy: RepoPolicy, now: datetime
+    ) -> Blocker | None: ...
 
 
 @dataclass(frozen=True)
@@ -565,7 +565,9 @@ class UserTracking:
     def set_review_pinned(self, on: bool) -> UserTracking:
         raise NotImplementedError
 
-    def set_review_mark(self, mark: ReviewMark, head_sha: CommitSha | None, at: datetime) -> UserTracking:
+    def set_review_mark(
+        self, mark: ReviewMark, head_sha: CommitSha | None, at: datetime
+    ) -> UserTracking:
         raise NotImplementedError
 
     def is_visible(self, item: WorkItem, viewer: Viewer, policy: RepoPolicy, now: datetime) -> bool:
@@ -602,7 +604,7 @@ class Clock(Protocol):
 
 
 @dataclass(frozen=True)
-class Batch(Generic[T]):
+class Batch[T]:
     items: tuple[T, ...]
     next_cursor: str | None  # None 表示已到末尾
     total_count: int | None = None  # 平台可提供时填写，用于进度显示
@@ -689,7 +691,7 @@ class ItemFilter:
 class WorkItemRepository(Protocol):
     def apply(self, patches: Sequence[ItemPatch]) -> None:
         """原子、幂等；逐块比较 fetched_at，旧数据不覆盖新数据。
-        新条目必须带 SUMMARY，否则抛 InvalidInput。
+        新条目必须带 SUMMARY，否则抛 InvalidInputError。
         LINKS 写入独立有向边表，不要求对端条目已存在。"""
         ...
 
@@ -703,7 +705,9 @@ class WorkItemRepository(Protocol):
         """仅删除条目缓存与索引，不得删除 UserTracking 等个人数据。"""
         ...
 
-    def query(self, flt: ItemFilter, parts: frozenset[Part] | None = None) -> Sequence[WorkItem]: ...
+    def query(
+        self, flt: ItemFilter, parts: frozenset[Part] | None = None
+    ) -> Sequence[WorkItem]: ...
 
     def find_open_by_files(
         self,
@@ -817,7 +821,9 @@ class SyncScope(Protocol):
         """为 True 时，一轮结束后用暂存成员整体替换来源成员。"""
         ...
 
-    def next_batch(self, gateway: ForgeGateway, since: datetime | None, cursor: str | None) -> ScopeBatch: ...
+    def next_batch(
+        self, gateway: ForgeGateway, since: datetime | None, cursor: str | None
+    ) -> ScopeBatch: ...
 
 
 # ---------- 应用服务（供页面和命令行使用） ----------
@@ -914,7 +920,9 @@ class MyPullRequestsService(Protocol):
 
 
 class ReviewService(Protocol):
-    def queue(self, viewer: Viewer, only_mine: bool = True, include_drafts: bool = False) -> Sequence[ReviewRow]: ...
+    def queue(
+        self, viewer: Viewer, only_mine: bool = True, include_drafts: bool = False
+    ) -> Sequence[ReviewRow]: ...
 
 
 class InboxService(Protocol):
@@ -928,7 +936,7 @@ class DetailService(Protocol):
 
 class DiagnosisService(Protocol):
     def diagnose(self, viewer: Viewer, url: str) -> Diagnosis:
-        """链接格式无效时抛 InvalidInput。"""
+        """链接格式无效时抛 InvalidInputError。"""
         ...
 
 
@@ -960,7 +968,7 @@ class TrackingService(Protocol):
     def pin_review(self, viewer: Viewer, ref: ItemRef, on: bool) -> UndoToken: ...
     def mark_review(self, viewer: Viewer, ref: ItemRef, mark: ReviewMark) -> UndoToken: ...
     def undo(self, viewer: Viewer, token: UndoToken) -> None:
-        """令牌不存在、已过期或归属与 viewer 不符时抛 InvalidInput。"""
+        """令牌不存在、已过期或归属与 viewer 不符时抛 InvalidInputError。"""
         ...
 
 

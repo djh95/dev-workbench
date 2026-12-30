@@ -2,14 +2,15 @@
 
 ## 读什么
 
-每次任务只读本文件、`docs/architecture.md`、`docs/domain.md`、`docs/interfaces.md`、`docs/security.md` 和相关的 `docs/specs/*.md`。
+每次任务只读本文件、`docs/architecture.md`、`docs/domain.md`、`docs/security.md`、`docs/style.md`、`docs/interfaces.md` 和相关的 `docs/specs/*.md`。
+持续工作的 Agent 另读 `docs/agents/` 中自己角色的说明。
 在 Issue 和 PR 中协作时遵守 `docs/collaboration.md`，开始前先登记并全程署名。
 标为「草案」的规格，开工前先和用户确认。
 
 ## 开工前
 
 用不超过 15 行说明：要改哪些文件、新增或修改哪些类、接口和表、怎么验证。
-以下情况先停下问用户：
+以下情况先停下问用户。接受主 Agent 调度时，按 `docs/collaboration.md` 在 Issue 中提出；放宽安全规则只能由仓库负责人本人批准：
 
 - 需求超出当前规格，或规格之间有矛盾
 - 新增依赖、配置项、数据表或模块

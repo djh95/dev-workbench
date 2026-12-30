@@ -8,7 +8,7 @@
 | P1 | 确认首批仓库、关注路径、关键词，并记录 3 天巡检耗时基线 | T0 | 0.5 | 配置样例内容经负责人确认 |
 | P2 | 标注约 20 条真实样例 | P1 | 0.5 | 每条有链接、期望结论和理由 |
 | P3 | 用原型草图访谈 1–2 位 Maintainer | T0 | 0.5 | 记录现状做法、最想要的功能和是否愿意试用 |
-| F1 | 工程骨架与检查命令 | T0 | 0.5 | 一条命令跑完格式、类型、测试、分层检查；CI 同样执行 |
+| F1 | 工程骨架与检查命令 | T0 | 0.5 | 按 [代码风格](../style.md) 配置工具，一条命令跑完格式、类型、测试、分层检查；CI 同样执行 |
 | F2 | 核心值对象（含 CommitSha、ItemRef）与 WorkItem、PullRequest、Activity | F1 | 1 | 不变量与 Checks 终态翻转有单测；ItemRef 含类型且唯一；未知值可表达 |
 | F3 | Viewer、RepoPolicy、RepositoryCatalog 与 BlockerRule 接口 | F2 | 0.5 | Viewer 能判断账号归属（含别名）和路径命中；RepoPolicy 能识别机器人 |
 | F4 | ForgeGateway、仓储接口（WorkItem/SyncState）、Clock、假实现与契约测试 | F3 | 1 | 假实现通过契约测试 |

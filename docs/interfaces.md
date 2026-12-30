@@ -28,8 +28,8 @@ M4 以后的接口在对应关口通过后再定义。
 
 - 接口一律同步调用。所有时间都是带时区的 UTC。
 - 跨模块传递的数据不可变，集合用 `tuple`、`frozenset`。状态变更方法返回新实例。
-- 区分三种「没有」：分块数据为 `None` 表示尚未获取；空集合表示确认没有；`UNKNOWN` 表示平台暂时无法判断。
-- 列表查询无结果时返回空序列。按标识取单个对象时，仓储返回 `None`，服务抛 `NotFound`。
+- 区分三种「没有」：分块数据为 `None` 表示尚未获取；空集合表示确认没有；`UNKNOWN` 表示平台暂时无法判断。其他字段的 `None` 见字段注释。
+- 列表查询无结果时返回空序列。按标识取单个对象时，仓储返回 `None`，服务抛 `NotFoundError`。
 - 平台错误统一转换为 `WorkbenchError` 的子类，不向上泄露子进程或 HTTP 异常。
 - 分页游标对调用方不透明。`authored`、`search`、`updated_in_repo` 至少返回 `SUMMARY`。
 - 领域层和服务层只返回稳定代码（`Reason.code`、`status`、`error_code`），显示文案由入口层翻译。
@@ -47,7 +47,7 @@ M4 以后的接口在对应关口通过后再定义。
    - 增量来源调用 `add_to_scope`，全量来源调用 `stage_scope_members`；
    - 仅对确认删除或转移的 `gone` 调用 `forget`；对无权访问的 `inaccessible` 保留本地缓存并记录告警，绝不 `forget`；
    - 保存 `resume_cursor` 与实时进度。
-4. 遇到 `CursorExpired` 时清除断点并重启本轮。
+4. 遇到 `CursorExpiredError` 时清除断点并重启本轮。
 5. 全部完成后，全量来源调用 `commit_scope_run`，再把 `watermark` 推进为 `run_started_at` 并清除断点。
 
 ## 尚未覆盖
