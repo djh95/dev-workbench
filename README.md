@@ -19,6 +19,7 @@
 | [interfaces](docs/interfaces.md) | 模块间接口草案 |
 | [security](docs/security.md) | 安全与数据边界 |
 | [decisions](docs/decisions.md) | 关键决策与待定事项 |
+| [reuse](docs/reuse.md) | 可直接依赖的库、可改写的开源代码、必须自写的部分 |
 | [AGENTS.md](AGENTS.md) | 给编码代理的约束 |
 
 功能规格在 [docs/specs/](docs/specs/)：

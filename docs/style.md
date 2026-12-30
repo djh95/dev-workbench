@@ -1,6 +1,6 @@
 # 代码风格
 
-设计原则见 [AGENTS.md](../AGENTS.md) 和 [domain](domain.md)。本页只规定写法。能自动检查的规则由 F1 配进工具，工具结果优先。
+设计原则见 [AGENTS.md](../AGENTS.md) 和 [domain](domain.md)。本页只规定写法。能自动检查的规则由 F1 配进工具，工具结果优先。运行时依赖和可改写的开源代码见 [reuse](reuse.md)。
 
 ## 工具
 
