@@ -11,6 +11,8 @@ from pathlib import Path
 
 KEY_FILE_NAME = "session.key"
 KEY_BYTES = 32
+DIR_MODE = stat.S_IRWXU
+FILE_MODE = stat.S_IRUSR | stat.S_IWUSR
 
 
 class SessionKeyStore:
@@ -20,24 +22,59 @@ class SessionKeyStore:
         self._data_dir = data_dir
 
     def signing_key(self) -> bytes:
-        self._data_dir.mkdir(parents=True, exist_ok=True)
-        _restrict_owner_only(self._data_dir, directory=True)
+        _ensure_private_dir(self._data_dir)
         path = self._data_dir / KEY_FILE_NAME
         if path.exists():
             _restrict_owner_only(path, directory=False)
             return path.read_bytes()
-        key = secrets.token_bytes(KEY_BYTES)
-        path.write_bytes(key)
-        _restrict_owner_only(path, directory=False)
+        return _create_private_key(path)
+
+
+def _ensure_private_dir(path: Path) -> None:
+    if path.exists():
+        _restrict_owner_only(path, directory=True)
+        return
+    if os.name == "nt":
+        path.mkdir(parents=True, exist_ok=True)
+        _restrict_windows_acl(path)
+        return
+    old_umask = os.umask(0o077)
+    try:
+        path.mkdir(parents=True, exist_ok=True, mode=DIR_MODE)
+    finally:
+        os.umask(old_umask)
+    os.chmod(path, DIR_MODE)
+
+
+def _create_private_key(path: Path) -> bytes:
+    key = secrets.token_bytes(KEY_BYTES)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if os.name == "nt":
+        fd = os.open(path, flags)
+        try:
+            _restrict_windows_acl(path)
+            os.write(fd, key)
+        finally:
+            os.close(fd)
         return key
+    old_umask = os.umask(0o077)
+    try:
+        fd = os.open(path, flags, FILE_MODE)
+    finally:
+        os.umask(old_umask)
+    try:
+        os.fchmod(fd, FILE_MODE)
+        os.write(fd, key)
+    finally:
+        os.close(fd)
+    return key
 
 
 def _restrict_owner_only(path: Path, *, directory: bool) -> None:
     if os.name == "nt":
         _restrict_windows_acl(path)
         return
-    mode = stat.S_IRWXU if directory else stat.S_IRUSR | stat.S_IWUSR
-    os.chmod(path, mode)
+    os.chmod(path, DIR_MODE if directory else FILE_MODE)
 
 
 def _restrict_windows_acl(path: Path) -> None:

@@ -22,8 +22,10 @@ def test_session_key_is_owner_only_on_posix(tmp_path: Path) -> None:
     SessionKeyStore(tmp_path).signing_key()
     if os.name == "nt":
         return
-    mode = stat.S_IMODE((tmp_path / KEY_FILE_NAME).stat().st_mode)
-    assert mode == 0o600
+    key_mode = stat.S_IMODE((tmp_path / KEY_FILE_NAME).stat().st_mode)
+    dir_mode = stat.S_IMODE(tmp_path.stat().st_mode)
+    assert key_mode == 0o600
+    assert dir_mode == 0o700
 
 
 def test_session_key_is_owner_only_on_windows(tmp_path: Path) -> None:
