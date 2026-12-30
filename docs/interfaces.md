@@ -1,24 +1,25 @@
 # 模块接口（草案 v0）
 
 个人核心阶段（M1–M3）的接口定义在 [`contracts/core_v0.py`](../contracts/core_v0.py)。
-评审通过后，由下表任务按里程碑拆入正式代码并补齐假实现与契约测试，随后删除草案文件。
+评审通过后，由下表任务按里程碑拆入正式代码并补齐假实现与契约测试。每个任务落地某一段后，在同一次改动里把草案中的这一段换成从正式代码导入，草案只保留尚未落地的部分；全部落地后删除草案文件。
 M4 以后的接口在对应关口通过后再定义。
 
 ## 接口归属
 
 | 接口 | 定义 | 实现 | 主要使用方 |
 |---|---|---|---|
-| 值对象（含 `CommitSha`、`ItemRef`）、分块数据、`WorkItem`、`PullRequest` | F2 | F2 | 全部 |
+| 值对象（含 `CommitSha`、`ItemRef`、`Mention`）、枚举（含 `IssueType`、`ScopeName`）、分块数据、`WorkItem`、`PullRequest` | F2 | F2 | 全部 |
+| `WorkItem` 上依赖 `Viewer`、`RepoPolicy` 的方法 | F2 | F3 | 收件箱、诊断、社区看板 |
 | `Issue` | C1 | C1 | M3 同步、规则与服务 |
-| `Viewer`、`RepoPolicy`、`RepositoryCatalog`、`BlockerRule` | F3 | F3、F7、A4 | 规则与服务 |
-| `ForgeGateway` | F4 | A1、A2、B3、C2 | 同步 |
-| `WorkItemRepository`、`SyncStateRepository`、`Clock` | F4 | A3、F4 | 同步与服务 |
+| `Viewer`、`RepoPolicy`、`RepositoryCatalog`、`Blocker`、`BlockerRule` | F3 | F3、F7、A4 | 规则与服务 |
+| `ForgeGateway` | F4 | A1、A2、B3、C2、C13 | 同步 |
+| `WorkItemRepository`、`SyncStateRepository`、`SyncState`、`SyncStatus`、`Clock` | F4 | A3、F4 | 同步与服务 |
 | `Page`（含 `required_capability`） | F6 | 各页面 | `app.py` |
-| `SessionService`、`MyPullRequestsService`（协议与假实现） | F7 | F7、A6 | 页面、命令行 |
-| `SyncScope`、`SyncService` | A5 | A5、B4、B8、C2 | 同步调度、页面、命令行 |
+| `SessionService`、`ItemCard`、`MyPullRequestsService`（协议与假实现） | F7 | F7、A6 | 页面、命令行 |
+| `SyncScope`、`ScopeBatch`、`SyncService` | A5 | A5、A10、B4、B8、C13 | 同步调度、页面、命令行 |
 | `HandoffService` | A8 | A8、B10 | 页面、命令行 |
 | `UsageLog`（含空实现） | A9 | A9（A7 接入） | 入口层、同步 |
-| `UserTracking`、`TrackingRepository`、`TrackingService`、`ReviewProgress`、`ReviewService`（协议与假实现） | B1 | B1、B2、B5、B7 | 服务、页面、命令行 |
+| `UserTracking`、`UndoToken`、`TrackingRepository`、`TrackingService`、`ReviewProgress`、`ReviewRow`、`ReviewService`（协议与假实现） | B1 | B1、B2、B5、B7 | 服务、页面、命令行 |
 | `RelevanceSignal`、`RelevanceContext` | C3 | C3 | 收件箱、诊断 |
 | `InboxSource`、`InboxService` | C5 | C5 | 收件箱、命令行 |
 | `DetailService` | C7 | C7 | 详情页 |
@@ -27,34 +28,38 @@ M4 以后的接口在对应关口通过后再定义。
 ## 通用约定
 
 - 接口一律同步调用。所有时间都是带时区的 UTC。
-- 跨模块传递的数据不可变，集合用 `tuple`、`frozenset`。状态变更方法返回新实例。
-- 区分三种「没有」：分块数据为 `None` 表示尚未获取；空集合表示确认没有；`UNKNOWN` 表示平台暂时无法判断。其他字段的 `None` 见字段注释。
+- 跨模块传递的数据不可变：集合用 `tuple`、`frozenset`，映射用 `MappingProxyType`，默认值为空的只读映射。状态变更方法返回新实例。
+- 区分三种「没有」：分块数据为 `None` 表示尚未获取；空集合表示确认没有；`UNKNOWN` 表示平台暂时无法判断。其余字段的 `None` 含义：`closed_at` 表示仍开放，`head_sha`、`commit_sha` 表示没有对应的提交，`url`、`total_count` 表示平台未提供，`author`、`actor` 表示账号已删除。
 - 列表查询无结果时返回空序列。按标识取单个对象时，仓储返回 `None`，服务抛 `NotFoundError`。
 - 平台错误统一转换为 `WorkbenchError` 的子类，不向上泄露子进程或 HTTP 异常。
 - 分页游标对调用方不透明。`authored`、`search`、`updated_in_repo` 至少返回 `SUMMARY`。
 - 领域层和服务层只返回稳定代码（`Reason.code`、`status`、`error_code`），显示文案由入口层翻译。
 - 写入接口必须幂等。`WorkItemRepository.forget` 只清缓存与索引，绝不删除 `UserTracking` 等个人数据。
-- `Checks.with_previous` 由应用层（`SyncService`）在 `apply` 前读取已有 `Checks` 并调用，仓储层不做业务判断。
+- 文件和检查块跟随头提交。头提交变化后旧块保留，且不覆盖与新头提交对应的块，读取时按尚未获取处理；其余块按 `fetched_at` 合并。
+- `Checks.with_previous` 由应用层（`SyncService`）在 `apply` 前读取已有 `Checks` 并调用，仓储层不做业务判断。`inbox_dismissed_while_draft` 的自动解除在读取时由 `is_visible` 判定，不依赖同步时的额外处理。
 - `ItemRef` 包含 `kind`，兼容 PR/MR 与 Issue 编号独立的代码平台。
 - `Links` 写入独立有向边，查询时双向检索，不要求对端条目已存在缓存。
+- 平台只返回「未找到」时，条目归入 `inaccessible`；只有确认已删除或转移后才归入 `gone`。
+- `cost` 只计主限流（GraphQL 点数或 REST 次数），搜索请求次数单独记入 `SyncStatus.search_requests`。
 
 ## 同步一轮的约定
 
 1. 每轮开始先校验 `ForgeGateway.current_account()` 与当前 `Viewer.me` 一致；不一致时暂停同步并记录错误码提示用户。
-2. 新一轮生成 `run_id` 并记录 `run_started_at`；续传时沿用原值。增量来源由 `SyncService` 将 `watermark` 回退 10 分钟后作为 `since` 传入。
+2. 新一轮生成 `run_id` 并记录 `run_started_at`；续传时沿用原值。增量来源由 `SyncService` 将 `watermark` 回退 10 分钟后作为 `since` 传入；批次内条目全部早于 `since` 时本轮结束，不要求翻到末尾。
 3. 循环调用 `next_batch`。每批按序执行：
    - 对携带 `CHECKS` 的补丁，先读仓储中已有 `Checks` 并调用 `Checks.with_previous` 计算终态翻转，再调用 `apply`；
    - 增量来源调用 `add_to_scope`，全量来源调用 `stage_scope_members`；
-   - 仅对确认删除或转移的 `gone` 调用 `forget`；对无权访问的 `inaccessible` 保留本地缓存并记录告警，绝不 `forget`；
+   - 仅对确认删除或转移的 `gone` 调用 `forget`；对 `inaccessible` 保留本地缓存并记录告警，绝不 `forget`；
    - 保存 `resume_cursor` 与实时进度。
 4. 遇到 `CursorExpiredError` 时清除断点并重启本轮。
 5. 全部完成后，全量来源调用 `commit_scope_run`，再把 `watermark` 推进为 `run_started_at` 并清除断点。
+6. 全部来源结束后运行一次 `DETAIL_REFRESH`：对「涉及我的」与命中关注路径的条目，从仓储选出缺失、头提交已变或可合并状态未知的块，在单轮消耗预算内用 `fetch` 补取。
 
 ## 尚未覆盖
 
 - 通知接口（GitHub Notifications API）作为补充信号。
 - 每日对账（C10）调用的专用调度入口，在 C10 实现时补入 `SyncService`。
-- 状态码和错误码的完整清单，由各实现任务在代码中集中登记。
+- 阻塞原因的代码见 my-prs 规格的代码列，范围名见 `ScopeName`；错误码清单由各实现任务在代码中集中登记。
 
 ## 变更
 

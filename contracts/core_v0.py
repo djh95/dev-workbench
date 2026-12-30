@@ -1,6 +1,7 @@
 """个人核心（M1–M3）模块间接口草案 v0。
 
-仅用于评审。F2–C11 实现时拆入 workbench/ 对应的层，之后删除本文件。
+仅用于评审。各任务落地某一段后，在同一次改动里把这一段换成从 workbench 导入，
+草案只保留尚未落地的部分；全部落地后删除本文件。
 约定见 docs/interfaces.md。
 """
 
@@ -12,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum, StrEnum
+from types import MappingProxyType
 from typing import Protocol
 
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -364,6 +366,10 @@ class ItemPatch:
 # ---------- 领域对象（只列跨模块使用的成员） ----------
 
 
+def _no_paths() -> Mapping[RepoRef, tuple[str, ...]]:
+    return MappingProxyType({})
+
+
 @dataclass(frozen=True)
 class Viewer:
     """本机使用者的跨仓库视角。owner_id 是个人数据的归属键。"""
@@ -371,8 +377,8 @@ class Viewer:
     owner_id: str
     me: Account
     aliases: tuple[Account, ...] = ()
-    watched_paths: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=dict)
-    keywords: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=dict)
+    watched_paths: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=_no_paths)
+    keywords: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=_no_paths)
 
     @property
     def all_accounts(self) -> frozenset[Account]:
@@ -385,6 +391,10 @@ class Viewer:
         raise NotImplementedError
 
 
+def _no_issue_types() -> Mapping[str, IssueType]:
+    return MappingProxyType({})
+
+
 @dataclass(frozen=True)
 class RepoPolicy:
     ci_trigger_command: str | None = None  # 例如 "/ci run"（头提交后的人类评论）
@@ -395,7 +405,7 @@ class RepoPolicy:
     stale_review_after: timedelta = timedelta(days=5)
     large_change_files: int = 50  # 超过该文件数在检视队列单独折叠
     ignored_paths: tuple[str, ...] = ()  # 不参与「改同一文件」判断
-    issue_types: Mapping[str, IssueType] = field(default_factory=dict)
+    issue_types: Mapping[str, IssueType] = field(default_factory=_no_issue_types)
 
     def is_bot(self, account: Account | None) -> bool:
         raise NotImplementedError
@@ -408,18 +418,24 @@ class RepositoryCatalog(Protocol):
     def policy(self, repo: RepoRef) -> RepoPolicy: ...
 
 
+def _no_params() -> Mapping[str, str | int]:
+    return MappingProxyType({})
+
+
 @dataclass(frozen=True)
 class Reason:
     code: str  # 稳定标识，如 "conflict"、"mentioned"
-    params: Mapping[str, str] = field(default_factory=dict)  # 文案由入口层渲染
-    evidence_url: str | None = None
+    params: Mapping[str, str | int] = field(
+        default_factory=_no_params
+    )  # 数值交给入口层按语言格式化
+    evidence_url: str | None = None  # 平台未提供依据链接时为 None
 
 
 @dataclass(frozen=True)
 class Blocker:
     reason: Reason
     turn: Turn
-    since: datetime
+    since: datetime  # 该原因依据事件的时间，取法见 my-prs 规格的「停留天数」
 
 
 @dataclass(frozen=True)
@@ -524,7 +540,9 @@ class UserTracking:
     seen_at: datetime | None = None
     snooze: Snooze | None = None
     inbox_dismissed_at: datetime | None = None
-    inbox_dismissed_while_draft: bool = False  # 草稿态隐藏；PR 转正时自动解除隐藏
+    inbox_dismissed_while_draft: bool = (
+        False  # 草稿态隐藏；PR 转正后由 is_visible 在读取时判定为不再隐藏
+    )
     review_dismissed_at: datetime | None = None
     followed: bool = False  # 收件箱手动关注
     review_pinned: bool = False  # 检视队列手动加入
@@ -608,7 +626,7 @@ class Batch[T]:
     items: tuple[T, ...]
     next_cursor: str | None  # None 表示已到末尾
     total_count: int | None = None  # 平台可提供时填写，用于进度显示
-    cost: int = 0
+    cost: int = 0  # 主限流消耗（GraphQL 点数或 REST 次数）；搜索调用不计入
 
 
 class ForgeGateway(Protocol):
@@ -631,7 +649,8 @@ class ForgeGateway(Protocol):
         ...
 
     def search(self, query: SearchQuery, cursor: str | None) -> Batch[ItemPatch]:
-        """只搜索开放条目。"""
+        """只搜索开放条目。
+        传入 updated_since 时，结果全部早于它之后即结束，next_cursor 为 None。"""
         ...
 
     def updated_in_repo(
@@ -643,7 +662,8 @@ class ForgeGateway(Protocol):
         parts: frozenset[Part] = frozenset({Part.SUMMARY}),
     ) -> Batch[ItemPatch]:
         """按更新时间倒序。since 为 None 时只列开放条目，否则也含之后关闭的条目。
-        parts 至少包含 SUMMARY，路径扫描可传 {SUMMARY, FILES} 以单次批量拉取。"""
+        parts 至少包含 SUMMARY，路径扫描可传 {SUMMARY, FILES} 以单次批量拉取。
+        传入 since 时，批次内条目全部早于它即结束，next_cursor 为 None，不要求翻到末尾。"""
         ...
 
     def fetch(self, refs: Sequence[ItemRef], parts: frozenset[Part]) -> FetchResult: ...
@@ -668,12 +688,24 @@ class SearchQuery:
     updated_since: datetime | None = None
 
 
+class ScopeName(StrEnum):
+    """同步范围的稳定标识，用于过滤、状态、诊断和命令行输出。"""
+
+    AUTHORED = "authored"  # 我创建的
+    INVOLVING_ME = "involving_me"  # 涉及我的
+    REFERENCES = "references"  # 引用
+    PATH_SCAN = "path_scan"  # 路径扫描
+    KEYWORDS = "keywords"  # 关注动态
+    DETAIL_REFRESH = "detail_refresh"  # 详情刷新
+    COMMUNITY = "community"  # 社区范围（M5）
+
+
 @dataclass(frozen=True)
 class FetchResult:
     patches: tuple[ItemPatch, ...]
-    gone: tuple[ItemRef, ...] = ()  # 确认已删除或转移，可清理缓存
-    inaccessible: tuple[ItemRef, ...] = ()  # 无权访问，保留缓存并记录告警，不得 forget
-    cost: int = 0
+    gone: tuple[ItemRef, ...] = ()  # 确认已删除或转移；仅凭平台未找到不能归入此处
+    inaccessible: tuple[ItemRef, ...] = ()  # 无权访问或无法确认；保留缓存并告警，不得 forget
+    cost: int = 0  # 主限流消耗
 
 
 @dataclass(frozen=True)
@@ -681,7 +713,7 @@ class ItemFilter:
     repos: frozenset[RepoRef] = frozenset()  # 空表示不限
     kind: ItemKind | None = None
     states: frozenset[ItemState] = frozenset({ItemState.OPEN})
-    scope: str | None = None
+    scope: ScopeName | None = None
     authors: frozenset[Account] = frozenset()  # 空表示不限，支持 me + aliases
     closed_since: datetime | None = None
     mergeable_unknown_only: bool = False
@@ -692,11 +724,14 @@ class WorkItemRepository(Protocol):
     def apply(self, patches: Sequence[ItemPatch]) -> None:
         """原子、幂等；逐块比较 fetched_at，旧数据不覆盖新数据。
         新条目必须带 SUMMARY，否则抛 InvalidInputError。
-        LINKS 写入独立有向边表，不要求对端条目已存在。"""
+        LINKS 写入独立有向边表，不要求对端条目已存在。
+        FILES 与 CHECKS 归属于头提交：头提交改变后旧块保留，
+        但不得覆盖与当前摘要头提交一致的块。"""
         ...
 
     def get(self, ref: ItemRef, parts: frozenset[Part] | None = None) -> WorkItem | None:
-        """parts 为 None 时加载全部已有块；否则仅加载 SUMMARY 与指定块。"""
+        """parts 为 None 时加载全部已有块；否则仅加载 SUMMARY 与指定块。
+        头提交落后于当前摘要的 FILES、CHECKS 按 None 返回，stamps 仍可查到。"""
         ...
 
     def stamps(self, refs: Sequence[ItemRef]) -> Mapping[ItemRef, Mapping[Part, PartStamp]]: ...
@@ -705,9 +740,9 @@ class WorkItemRepository(Protocol):
         """仅删除条目缓存与索引，不得删除 UserTracking 等个人数据。"""
         ...
 
-    def query(
-        self, flt: ItemFilter, parts: frozenset[Part] | None = None
-    ) -> Sequence[WorkItem]: ...
+    def query(self, flt: ItemFilter, parts: frozenset[Part] | None = None) -> Sequence[WorkItem]:
+        """按块加载和头提交规则与 get 相同。"""
+        ...
 
     def find_open_by_files(
         self,
@@ -723,17 +758,17 @@ class WorkItemRepository(Protocol):
         """返回以 ref 为 source 或 target 的全部有向边。"""
         ...
 
-    def add_to_scope(self, scope: str, refs: frozenset[ItemRef]) -> None: ...
+    def add_to_scope(self, scope: ScopeName, refs: frozenset[ItemRef]) -> None: ...
 
-    def stage_scope_members(self, scope: str, run_id: str, refs: frozenset[ItemRef]) -> None:
+    def stage_scope_members(self, scope: ScopeName, run_id: str, refs: frozenset[ItemRef]) -> None:
         """全量轮次每批追加暂存成员，避免整包序列化 O(N^2) 写放大。"""
         ...
 
-    def commit_scope_run(self, scope: str, run_id: str) -> None:
-        """原子地用该 run_id 的暂存成员替换 scope 成员，并清理暂存表。"""
+    def commit_scope_run(self, scope: ScopeName, run_id: str) -> None:
+        """原子地用该 run_id 的暂存成员替换 scope 成员，并清理该来源的全部暂存行。"""
         ...
 
-    def scopes_of(self, ref: ItemRef) -> frozenset[str]: ...
+    def scopes_of(self, ref: ItemRef) -> frozenset[ScopeName]: ...
 
     def purge_closed(self, before: datetime, keep: frozenset[ItemRef]) -> int: ...
 
@@ -765,13 +800,14 @@ class SyncState:
 
 @dataclass(frozen=True)
 class SyncStatus:
-    scope: str
+    scope: ScopeName
     last_success_at: datetime | None
     duration: timedelta | None = None
     fetched: int = 0
-    progress_total: int | None = None
-    cost: int = 0
-    error_code: str | None = None
+    progress_total: int | None = None  # 平台可提供时填写；None 表示未知
+    cost: int = 0  # 主限流消耗
+    search_requests: int = 0  # 搜索请求次数，有单独的每分钟限额
+    error_code: str | None = None  # 成功时为 None
     retry_at: datetime | None = None
     running: bool = False
 
@@ -781,7 +817,7 @@ class UsageLog(Protocol):
 
     def record_visit(self, at: datetime) -> None: ...
     def record_sync(self, status: SyncStatus) -> None: ...
-    def record_lag(self, scope: str, lag: timedelta) -> None: ...
+    def record_lag(self, scope: ScopeName, lag: timedelta) -> None: ...
     def record_shown(self, ref: ItemRef, surface: str, at: datetime) -> None: ...
     def record_irrelevant(
         self,
@@ -795,8 +831,8 @@ class UsageLog(Protocol):
 
 
 class SyncStateRepository(Protocol):
-    def load(self, scope: str) -> SyncState: ...
-    def save(self, scope: str, state: SyncState) -> None: ...
+    def load(self, scope: ScopeName) -> SyncState: ...
+    def save(self, scope: ScopeName, state: SyncState) -> None: ...
     def record(self, status: SyncStatus) -> None: ...
     def statuses(self) -> Sequence[SyncStatus]: ...
 
@@ -813,7 +849,7 @@ class SyncScope(Protocol):
     """需要读缓存的实现通过构造函数接收仓储。"""
 
     @property
-    def name(self) -> str: ...
+    def name(self) -> ScopeName: ...
     @property
     def interval(self) -> timedelta: ...
     @property
@@ -892,6 +928,10 @@ class ItemDetail:
     reasons: tuple[Reason, ...]
 
 
+def _no_stamps() -> Mapping[Part, PartStamp]:
+    return MappingProxyType({})
+
+
 @dataclass(frozen=True)
 class Diagnosis:
     ref: ItemRef
@@ -899,8 +939,8 @@ class Diagnosis:
     title: str | None = None
     url: str | None = None
     state: ItemState | None = None
-    scopes: frozenset[str] = frozenset()
-    part_stamps: Mapping[Part, PartStamp] = field(default_factory=dict)
+    scopes: frozenset[ScopeName] = frozenset()
+    part_stamps: Mapping[Part, PartStamp] = field(default_factory=_no_stamps)
     matched: tuple[Reason, ...] = ()
     unmatched: tuple[Reason, ...] = ()
     excluded_by: tuple[Reason, ...] = ()
@@ -973,11 +1013,12 @@ class TrackingService(Protocol):
 
 
 class SyncService(Protocol):
-    def request_run(self, scope: str | None = None) -> bool:
-        """非阻塞；已在运行时返回 False。"""
+    def request_run(self, scope: ScopeName | None = None) -> bool:
+        """非阻塞。指定来源已在运行或已排队时返回 False，其余情况返回 True。
+        scope 为 None 表示排入全部来源，只要有一个来源被排入就返回 True。"""
         ...
 
-    def run_once(self, scope: str | None = None) -> Sequence[SyncStatus]:
+    def run_once(self, scope: ScopeName | None = None) -> Sequence[SyncStatus]:
         """阻塞执行一轮，供命令行与冒烟测试使用。"""
         ...
 
