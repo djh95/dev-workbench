@@ -17,6 +17,14 @@ from types import MappingProxyType
 from typing import Protocol
 
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _freeze_map[K, V](value: Mapping[K, V]) -> Mapping[K, V]:
+    if isinstance(value, MappingProxyType):
+        return value
+    return MappingProxyType(dict(value))
+
+
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 
@@ -380,6 +388,10 @@ class Viewer:
     watched_paths: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=_no_paths)
     keywords: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=_no_paths)
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "watched_paths", _freeze_map(self.watched_paths))
+        object.__setattr__(self, "keywords", _freeze_map(self.keywords))
+
     @property
     def all_accounts(self) -> frozenset[Account]:
         return frozenset((self.me, *self.aliases))
@@ -407,6 +419,9 @@ class RepoPolicy:
     ignored_paths: tuple[str, ...] = ()  # 不参与「改同一文件」判断
     issue_types: Mapping[str, IssueType] = field(default_factory=_no_issue_types)
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "issue_types", _freeze_map(self.issue_types))
+
     def is_bot(self, account: Account | None) -> bool:
         raise NotImplementedError
 
@@ -429,6 +444,9 @@ class Reason:
         default_factory=_no_params
     )  # 数值交给入口层按语言格式化
     evidence_url: str | None = None  # 平台未提供依据链接时为 None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "params", _freeze_map(self.params))
 
 
 @dataclass(frozen=True)
@@ -516,6 +534,9 @@ class RelevanceContext:
     my_open_files: Mapping[RepoRef, frozenset[str]]
     followed: frozenset[ItemRef]
     catalog: RepositoryCatalog
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "my_open_files", _freeze_map(self.my_open_files))
 
 
 class RelevanceSignal(Protocol):
@@ -627,6 +648,7 @@ class Batch[T]:
     next_cursor: str | None  # None 表示已到末尾
     total_count: int | None = None  # 平台可提供时填写，用于进度显示
     cost: int = 0  # 主限流消耗（GraphQL 点数或 REST 次数）；搜索调用不计入
+    search_requests: int = 0  # 本批实际发出的搜索请求次数，含重试；非搜索调用为 0
 
 
 class ForgeGateway(Protocol):
@@ -751,7 +773,8 @@ class WorkItemRepository(Protocol):
         exclude: ItemRef | None = None,
         limit: int = 5,
     ) -> Sequence[WorkItem]:
-        """利用文件路径索引表查询改了相同文件的开放 PR。"""
+        """利用文件路径索引表查询改了相同文件的开放 PR。
+        头提交落后于当前摘要的文件索引不参与命中。"""
         ...
 
     def links_of(self, ref: ItemRef) -> tuple[Link, ...]:
@@ -945,6 +968,9 @@ class Diagnosis:
     unmatched: tuple[Reason, ...] = ()
     excluded_by: tuple[Reason, ...] = ()
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "part_stamps", _freeze_map(self.part_stamps))
+
 
 class HandoffKind(StrEnum):
     PUSH_MY_PR = "push_my_pr"
@@ -976,7 +1002,7 @@ class DetailService(Protocol):
 
 class DiagnosisService(Protocol):
     def diagnose(self, viewer: Viewer, url: str) -> Diagnosis:
-        """链接格式无效时抛 InvalidInputError。"""
+        """链接格式无效时抛 InvalidInputError。本地未找到时返回 found=False。"""
         ...
 
 
