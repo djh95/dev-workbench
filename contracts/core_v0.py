@@ -7,22 +7,52 @@
 
 from __future__ import annotations
 
-import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from enum import Enum, StrEnum
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Protocol
 
-_SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._-]*$")
+from dev_workbench.domain.shared import (
+    Account,
+    Activities,
+    Activity,
+    ChangedFile,
+    Checks,
+    CheckState,
+    CommitSha,
+    Files,
+    InvalidInputError,
+    IssueType,
+    ItemKind,
+    ItemPatch,
+    ItemRef,
+    ItemState,
+    Link,
+    Links,
+    Mention,
+    Part,
+    PartStamp,
+    Reason,
+    RepoRef,
+    Review,
+    ReviewMark,
+    Reviews,
+    ReviewStatus,
+    ScopeName,
+    Summary,
+    Turn,
+    UndoToken,
+    freeze_map,
+)
+
+# F8 已落地：错误、枚举、值对象与分块数据。以下仍为草案。
 
 
 def _freeze_map[K, V](value: Mapping[K, V]) -> Mapping[K, V]:
-    if isinstance(value, MappingProxyType):
-        return value
-    return MappingProxyType(dict(value))
+    return freeze_map(value)
 
 
 def _require_utc(value: datetime, label: str) -> datetime:
@@ -35,407 +65,6 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
     if value is None:
         return None
     return _require_utc(value, label)
-
-
-_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
-
-
-class Unknown(Enum):
-    UNKNOWN = "unknown"
-
-
-UNKNOWN = Unknown.UNKNOWN
-
-
-# ---------- 错误 ----------
-
-
-class WorkbenchError(Exception): ...
-
-
-class NotFoundError(WorkbenchError): ...
-
-
-class InvalidInputError(WorkbenchError): ...
-
-
-class AuthExpiredError(WorkbenchError): ...
-
-
-class ForgeUnavailableError(WorkbenchError): ...
-
-
-class RequestTooLargeError(ForgeUnavailableError): ...
-
-
-class CursorExpiredError(WorkbenchError):
-    """分页游标过期或失效，同步器应清除断点并重启本轮。"""
-
-
-class RateLimitedError(WorkbenchError):
-    def __init__(self, retry_at: datetime) -> None:
-        retry_at = _require_utc(retry_at, "retry_at")
-        super().__init__(f"rate limited until {retry_at.isoformat()}")
-        self.retry_at = retry_at
-
-
-# ---------- 值对象 ----------
-
-
-class ItemKind(StrEnum):
-    PULL_REQUEST = "pull_request"
-    ISSUE = "issue"
-
-
-@dataclass(frozen=True)
-class CommitSha:
-    """经校验的提交号，供传参给子进程和状态比较使用。"""
-
-    value: str
-
-    def __post_init__(self) -> None:
-        normalized = self.value.lower()
-        if not _COMMIT_SHA_RE.fullmatch(normalized):
-            raise InvalidInputError(f"invalid commit sha: {self.value!r}")
-        if normalized != self.value:
-            object.__setattr__(self, "value", normalized)
-
-
-@dataclass(frozen=True)
-class RepoRef:
-    forge: str
-    owner: str
-    name: str
-
-    def __post_init__(self) -> None:
-        for label, part in (
-            ("forge", self.forge),
-            ("owner", self.owner),
-            ("name", self.name),
-        ):
-            if not _SAFE_SEGMENT_RE.fullmatch(part) or part in {".", ".."}:
-                raise InvalidInputError(f"invalid repo {label}: {part!r}")
-
-
-@dataclass(frozen=True)
-class ItemRef:
-    """包含 kind 以兼容 PR/MR 与 Issue 编号独立的平台（如 GitLab）。"""
-
-    repo: RepoRef
-    kind: ItemKind
-    number: int
-
-    def __post_init__(self) -> None:
-        if isinstance(self.number, bool) or not isinstance(self.number, int) or self.number <= 0:
-            raise InvalidInputError(f"invalid item number: {self.number}")
-
-
-@dataclass(frozen=True)
-class Account:
-    """按平台和稳定 ID 判等，改名不影响。"""
-
-    forge: str
-    id: str
-    login: str = field(compare=False)
-    is_bot: bool = field(default=False, compare=False)
-
-    def __post_init__(self) -> None:
-        for label, part in (("forge", self.forge), ("id", self.id), ("login", self.login)):
-            if (
-                not part
-                or part.startswith("-")
-                or part.strip() != part
-                or any(ch.isspace() or ch == "/" for ch in part)
-            ):
-                raise InvalidInputError(f"invalid account {label}: {part!r}")
-
-
-class ItemState(StrEnum):
-    OPEN = "open"
-    CLOSED = "closed"
-    MERGED = "merged"
-
-
-class Mergeable(StrEnum):
-    CLEAN = "clean"  # 满足平台合并条件
-    CONFLICT = "conflict"
-    BEHIND = "behind"
-    BLOCKED = "blocked"  # 无冲突，但合并条件未满足
-
-
-class CheckState(StrEnum):
-    NONE = "none"
-    PENDING = "pending"
-    PASSED = "passed"
-    FAILED = "failed"
-
-
-class ReviewKind(StrEnum):
-    APPROVED = "approved"
-    CHANGES_REQUESTED = "changes_requested"
-    COMMENTED = "commented"
-    DISMISSED = "dismissed"
-
-
-class ActivityKind(StrEnum):
-    COMMENT = "comment"
-    REVIEW = "review"
-    PUSH = "push"
-    ASSIGNED = "assigned"
-    REVIEW_REQUESTED = "review_requested"
-    STATE_CHANGED = "state_changed"
-
-
-class LinkKind(StrEnum):
-    FIXES = "fixes"
-    REFERENCES = "references"
-    DUPLICATES = "duplicates"
-
-
-class Turn(StrEnum):
-    ME = "me"
-    AUTHOR = "author"
-    REVIEWER = "reviewer"
-    MAINTAINER = "maintainer"
-    NOBODY = "nobody"
-
-
-class ReviewMark(StrEnum):
-    PARTIAL = "partial"
-    WAITING_AUTHOR = "waiting_author"
-    DONE = "done"
-
-
-class ReviewStatus(StrEnum):
-    CLOSED = "closed"
-    IGNORED = "ignored"
-    UNREVIEWED = "unreviewed"
-    NEEDS_REREVIEW = "needs_rereview"
-    NEW_REPLY = "new_reply"
-    APPROVED = "approved"
-    WAITING_AUTHOR = "waiting_author"
-    DONE = "done"
-    PARTIAL = "partial"
-
-
-@dataclass(frozen=True)
-class Mention:
-    """一次 @ 我的证据（可能来自正文、评论、评审或线程回复）。"""
-
-    at: datetime
-    url: str | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "at", _require_utc(self.at, "mention.at"))
-
-
-@dataclass(frozen=True)
-class UndoToken:
-    """服务端颁发的短期撤销令牌，供无状态 HTTP 请求撤销操作。"""
-
-    value: str
-
-
-# ---------- 分块数据（ForgeGateway 与仓储之间传递） ----------
-
-
-@dataclass(frozen=True)
-class Summary:
-    title: str
-    body: str
-    url: str
-    author: Account | None  # 账号已删除时为 None
-    state: ItemState
-    created_at: datetime
-    updated_at: datetime
-    closed_at: datetime | None = None
-    labels: tuple[str, ...] = ()
-    assignees: tuple[Account, ...] = ()
-    is_draft: bool = False
-    head_sha: CommitSha | None = None
-    head_committed_at: datetime | None = None  # 头提交推送时间；平台未给时回退到提交时间
-    is_private: bool | Unknown = UNKNOWN  # 未知按私有处理
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "created_at", _require_utc(self.created_at, "summary.created_at"))
-        object.__setattr__(self, "updated_at", _require_utc(self.updated_at, "summary.updated_at"))
-        object.__setattr__(self, "closed_at", _optional_utc(self.closed_at, "summary.closed_at"))
-        object.__setattr__(
-            self,
-            "head_committed_at",
-            _optional_utc(self.head_committed_at, "summary.head_committed_at"),
-        )
-
-
-@dataclass(frozen=True)
-class ChangedFile:
-    path: str
-    additions: int
-    deletions: int
-
-
-@dataclass(frozen=True)
-class Files:
-    files: tuple[ChangedFile, ...]
-    complete: bool = True
-    total_count: int | None = None  # 平台报告的总变更文件数，用于判断大范围重构
-
-
-@dataclass(frozen=True)
-class FailedCheck:
-    name: str
-    url: str | None = None
-
-
-@dataclass(frozen=True)
-class Checks:
-    state: CheckState
-    mergeable: Mergeable | Unknown
-    failed: tuple[FailedCheck, ...] = ()
-    last_terminal_state: CheckState | None = None  # 最近一次 PASSED 或 FAILED
-    terminal_changed_at: datetime | None = None  # PASSED <-> FAILED 翻转时刻
-
-    def __post_init__(self) -> None:
-        if self.last_terminal_state not in {None, CheckState.PASSED, CheckState.FAILED}:
-            raise InvalidInputError("last_terminal_state must be PASSED, FAILED or None")
-        object.__setattr__(
-            self,
-            "terminal_changed_at",
-            _optional_utc(self.terminal_changed_at, "checks.terminal_changed_at"),
-        )
-
-    def with_previous(self, previous: Checks | None, at: datetime) -> Checks:
-        """由领域层维护终态翻转，跨中间 PENDING 也不漏报。
-
-        由应用层（SyncService）在写入仓储前读取已有 Checks 并调用本方法。
-        """
-        _require_utc(at, "checks.with_previous.at")
-        raise NotImplementedError
-
-
-@dataclass(frozen=True)
-class Review:
-    id: str
-    author: Account | None
-    kind: ReviewKind
-    commit_sha: CommitSha | None
-    submitted_at: datetime
-    body: str = ""
-    url: str | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self, "submitted_at", _require_utc(self.submitted_at, "review.submitted_at")
-        )
-
-
-@dataclass(frozen=True)
-class ThreadComment:
-    author: Account | None
-    at: datetime
-    body: str = ""
-    url: str | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "at", _require_utc(self.at, "thread_comment.at"))
-
-
-@dataclass(frozen=True)
-class Thread:
-    id: str
-    path: str | None
-    resolved: bool
-    comments: tuple[ThreadComment, ...]  # 时间升序，首条为发起人
-    url: str
-
-
-@dataclass(frozen=True)
-class Reviews:
-    reviews: tuple[Review, ...]
-    threads: tuple[Thread, ...] = ()
-    requested: tuple[Account, ...] = ()
-
-
-@dataclass(frozen=True)
-class Activity:
-    id: str
-    kind: ActivityKind
-    actor: Account | None
-    at: datetime
-    body: str = ""
-    url: str | None = None
-    target: Account | None = None  # 被指派或被请求评审的人
-    commit_sha: CommitSha | None = None  # PUSH 之后的头提交
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "at", _require_utc(self.at, "activity.at"))
-
-
-@dataclass(frozen=True)
-class Activities:
-    items: tuple[Activity, ...]  # 时间升序
-    complete: bool = True
-
-
-@dataclass(frozen=True)
-class Link:
-    """有向关联边：source 修复、引用或重复 target。
-
-    仓储以独立边表保存，按 source 或 target 双向查询，不要求对端条目已存在缓存中。
-    """
-
-    kind: LinkKind
-    source: ItemRef
-    target: ItemRef
-
-
-@dataclass(frozen=True)
-class Links:
-    items: tuple[Link, ...]
-
-
-type PartData = Summary | Files | Checks | Reviews | Activities | Links
-
-
-class Part(StrEnum):
-    SUMMARY = "summary"
-    FILES = "files"
-    CHECKS = "checks"
-    REVIEWS = "reviews"
-    ACTIVITIES = "activities"
-    LINKS = "links"
-
-
-@dataclass(frozen=True)
-class Fetched[T: PartData]:
-    data: T
-    fetched_at: datetime
-    head_sha: CommitSha | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "fetched_at", _require_utc(self.fetched_at, "fetched_at"))
-
-
-@dataclass(frozen=True)
-class PartStamp:
-    fetched_at: datetime
-    head_sha: CommitSha | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "fetched_at", _require_utc(self.fetched_at, "fetched_at"))
-
-
-@dataclass(frozen=True)
-class ItemPatch:
-    """None 表示本次没有取这一块，仓储必须保留原值。"""
-
-    ref: ItemRef
-    summary: Fetched[Summary] | None = None
-    files: Fetched[Files] | None = None
-    checks: Fetched[Checks] | None = None
-    reviews: Fetched[Reviews] | None = None
-    activities: Fetched[Activities] | None = None
-    links: Fetched[Links] | None = None
 
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
@@ -500,22 +129,6 @@ class RepositoryCatalog(Protocol):
     def policy(self, repo: RepoRef) -> RepoPolicy: ...
 
 
-def _no_params() -> Mapping[str, str | int]:
-    return MappingProxyType({})
-
-
-@dataclass(frozen=True)
-class Reason:
-    code: str  # 稳定标识，如 "conflict"、"mentioned"
-    params: Mapping[str, str | int] = field(
-        default_factory=_no_params
-    )  # 数值交给入口层按语言格式化
-    evidence_url: str | None = None  # 平台未提供依据链接时为 None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "params", _freeze_map(self.params))
-
-
 @dataclass(frozen=True)
 class Blocker:
     reason: Reason
@@ -548,14 +161,6 @@ class WorkItem(ABC):
 
     def last_human_activity(self, policy: RepoPolicy) -> Activity | None:
         raise NotImplementedError
-
-
-class IssueType(StrEnum):
-    BUG = "bug"
-    DESIGN = "design"
-    FEATURE = "feature"
-    TRACKING = "tracking"
-    OTHER = "other"
 
 
 @dataclass(frozen=True)
@@ -810,18 +415,6 @@ class SearchQuery:
         object.__setattr__(
             self, "updated_since", _optional_utc(self.updated_since, "search.updated_since")
         )
-
-
-class ScopeName(StrEnum):
-    """同步范围的稳定标识，用于过滤、状态、诊断和命令行输出。"""
-
-    AUTHORED = "authored"  # 我创建的
-    INVOLVING_ME = "involving_me"  # 涉及我的
-    REFERENCES = "references"  # 引用
-    PATH_SCAN = "path_scan"  # 路径扫描
-    KEYWORDS = "keywords"  # 关注动态
-    DETAIL_REFRESH = "detail_refresh"  # 详情刷新
-    COMMUNITY = "community"  # 社区范围（M5）
 
 
 @dataclass(frozen=True)
