@@ -12,7 +12,7 @@
 | [roadmap](docs/roadmap.md) | 里程碑、工期、产物、继续或停止的条件 |
 | [tasks](docs/tasks.md) | 任务拆分、依赖与领取方式 |
 | [collaboration](docs/collaboration.md) | 人与 Agent 之间的沟通约定 |
-| [lead](docs/agents/lead.md) / [worker](docs/agents/worker.md) | 主 Agent 与执行 Agent 的工作说明 |
+| [lead](docs/agents/lead.md) / [worker](docs/agents/worker.md) / [dispatch](docs/agents/dispatch.md) | 主 Agent、执行 Agent、派发认领与审查 |
 | [style](docs/style.md) | 代码风格与工具 |
 | [architecture](docs/architecture.md) | 分层、页面隔离、扩展点 |
 | [domain](docs/domain.md) | 领域对象与接口 |

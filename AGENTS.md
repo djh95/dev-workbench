@@ -4,7 +4,7 @@
 
 每次任务只读本文件、`docs/architecture.md`、`docs/domain.md`、`docs/security.md`、`docs/style.md`、`docs/interfaces.md` 和相关的 `docs/specs/*.md`。
 做 F1、F3、F5、F7、A1、B3、B6、C2，或 M6 的凭据、密钥检查和通知渠道时，另读 `docs/reuse.md`。
-持续工作的 Agent 另读 `docs/agents/` 中自己角色的说明。
+持续工作的 Agent 另读 `docs/agents/` 中自己角色的说明和 `docs/agents/dispatch.md`。
 在 Issue 和 PR 中协作时遵守 `docs/collaboration.md`，开始前先登记并全程署名。
 标为「草案」的规格，开工前先和用户确认。
 
