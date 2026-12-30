@@ -4,8 +4,8 @@
 
 | 分组 | 任务数 | 人日 |
 |---|---|---|
-| [基础与我的 PR（M0–M1）](tasks/core.md) | 26 | 23.5 |
-| [检视队列与收件箱（M2–M3）](tasks/personal.md) | 25 | 20.5 |
+| [基础与我的 PR（M0–M1）](tasks/core.md) | 25 | 23 |
+| [检视队列与收件箱（M2–M3）](tasks/personal.md) | 29 | 24.5 |
 | [安装、配置与备份（M4）](tasks/distribute.md) | 10 | 7.5 |
 | [社区看板与自定义视图（M5、M7）](tasks/community.md) | 12 | 11.5 |
 | [通知与协作（M6）](tasks/notify.md) | 14 | 10.5 |
@@ -23,7 +23,7 @@ M4 及以后的任务，还要等负责人在对应关口 Issue 中确认通过 
 1. 只领可领取的任务。可领取条件和执行 Agent 的自行认领见 [派发、认领与审查](agents/dispatch.md)。Agent 须先[登记](collaboration.md#agent-登记)。认领后重新读取评论，冲突时以先发的为准，后发的回复 `【放弃】` 退出自己的认领。
 2. 有多个可选时，优先选排在前面的分组；同组内优先选被后续依赖最多的。
 3. 一个任务对应一个 PR，标题带编号，例如 `A4: 阻塞规则`，正文写 `Closes #Issue号`。
-4. 外部贡献者从自己的 fork 提交 PR。合并条件见 [协作约定](collaboration.md) 和 [主 Agent 说明](agents/lead.md)。
+4. 外部贡献者从自己的 fork 提交 PR，不必按 Agent 规则报到。合并条件见 [协作约定](collaboration.md) 和 [主 Agent 说明](agents/lead.md)。
 5. 接受[主 Agent](collaboration.md#主-agent-与指令)调度的执行 Agent 按 [派发、认领与审查](agents/dispatch.md) 接令或自行认领，同样遵守以上限制。
 
 ## Issue 回复要求

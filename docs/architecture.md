@@ -28,7 +28,7 @@ infra/      基础设施层  数据库、平台适配、外部服务
 ## 目录
 
 ```text
-workbench/
+dev_workbench/
   app.py                 组装对象、挂载页面
   pages/
     base.py              Page 基类、导航
@@ -39,7 +39,7 @@ workbench/
   cli/                   命令行
   services/
     session.py  sync.py  my_prs.py  review.py  tracking.py  inbox.py
-    detail.py  diagnosis.py  handoff.py  item_session.py
+    detail.py  diagnosis.py  handoff.py  item_session.py  search.py  assist.py
     access.py（M4）  notify.py（M6）
   domain/
     shared/              值对象、错误
@@ -53,6 +53,7 @@ workbench/
     db/                  仓储实现
     forges/github/       平台适配与对象映射
     agents/              本机编码代理的检测、创建与恢复
+    models/              只读模型客户端（M3 先接 GitHub Models）
     channels/            通知渠道实现
 migrations/
 tests/
@@ -74,7 +75,7 @@ tests/
 ReviewQueuePage → ReviewService.queue(viewer)
   → 能力检查（M4 起按 Page.required_capability 控制）
   → WorkItemRepository.query(ItemFilter(...), parts={FILES, CHECKS, REVIEWS, ACTIVITIES})
-  → ReviewProgress.of(pr, viewer, tracking, policy, now)
+  → ReviewProgress.of(pr, viewer, tracking, policy, now, previous=..., scopes=...)
   → ReviewQueueViewModel → 模板渲染
 ```
 
@@ -92,6 +93,7 @@ ReviewQueuePage → ReviewService.queue(viewer)
 | 新配置来源或备份位置 | 实现 `ConfigSource` 或 `BackupStore` | 调用方 |
 | 新通知渠道 | 实现 `NotificationChannel` | 调用方 |
 | 新的本机代理入口 | 实现 `LocalAgent` | 会话绑定与页面 |
+| 新的只读模型通道 | 实现 `ModelClient` | 摘要与模糊搜索服务 |
 | 新角色 | 组合已有能力 | 检查权限的代码 |
 
 领域对象的设计见 [domain](domain.md)。

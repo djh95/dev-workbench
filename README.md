@@ -38,7 +38,7 @@
 - [notifications](docs/specs/notifications.md)：通知渠道
 - [account-links](docs/specs/account-links.md)：GitHub 与其他软件的账号关联
 - [actions](docs/specs/actions.md)：确认后操作（草案）
-- [assist](docs/specs/assist.md)：AI 辅助（草案）
+- [assist](docs/specs/assist.md)：搜索、条目摘要与 AI 辅助
 
 ## 约定
 

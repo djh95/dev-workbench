@@ -1,6 +1,6 @@
 """个人核心（M1–M3）模块间接口草案 v0。
 
-仅用于评审。各任务落地某一段后，在同一次改动里把这一段换成从 workbench 导入，
+仅用于评审。各任务落地某一段后，在同一次改动里把这一段换成从 dev_workbench 导入，
 草案只保留尚未落地的部分；全部落地后删除本文件。
 约定见 docs/interfaces.md。
 """
@@ -11,7 +11,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import Enum, StrEnum
 from types import MappingProxyType
 from typing import Protocol
@@ -25,9 +25,16 @@ def _freeze_map[K, V](value: Mapping[K, V]) -> Mapping[K, V]:
     return MappingProxyType(dict(value))
 
 
-def _require_aware(value: datetime, label: str) -> None:
+def _require_utc(value: datetime, label: str) -> datetime:
     if value.tzinfo is None or value.tzinfo.utcoffset(value) is None:
         raise InvalidInputError(f"{label} must be timezone-aware UTC")
+    return value.astimezone(UTC)
+
+
+def _optional_utc(value: datetime | None, label: str) -> datetime | None:
+    if value is None:
+        return None
+    return _require_utc(value, label)
 
 
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
@@ -67,6 +74,7 @@ class CursorExpiredError(WorkbenchError):
 
 class RateLimitedError(WorkbenchError):
     def __init__(self, retry_at: datetime) -> None:
+        retry_at = _require_utc(retry_at, "retry_at")
         super().__init__(f"rate limited until {retry_at.isoformat()}")
         self.retry_at = retry_at
 
@@ -118,7 +126,7 @@ class ItemRef:
     number: int
 
     def __post_init__(self) -> None:
-        if self.number <= 0:
+        if isinstance(self.number, bool) or not isinstance(self.number, int) or self.number <= 0:
             raise InvalidInputError(f"invalid item number: {self.number}")
 
 
@@ -133,7 +141,12 @@ class Account:
 
     def __post_init__(self) -> None:
         for label, part in (("forge", self.forge), ("id", self.id), ("login", self.login)):
-            if not part or part.startswith("-"):
+            if (
+                not part
+                or part.startswith("-")
+                or part.strip() != part
+                or any(ch.isspace() or ch == "/" for ch in part)
+            ):
                 raise InvalidInputError(f"invalid account {label}: {part!r}")
 
 
@@ -213,7 +226,7 @@ class Mention:
     url: str | None = None
 
     def __post_init__(self) -> None:
-        _require_aware(self.at, "mention.at")
+        object.__setattr__(self, "at", _require_utc(self.at, "mention.at"))
 
 
 @dataclass(frozen=True)
@@ -241,14 +254,17 @@ class Summary:
     is_draft: bool = False
     head_sha: CommitSha | None = None
     head_committed_at: datetime | None = None  # 头提交推送时间；平台未给时回退到提交时间
+    is_private: bool | Unknown = UNKNOWN  # 未知按私有处理
 
     def __post_init__(self) -> None:
-        _require_aware(self.created_at, "summary.created_at")
-        _require_aware(self.updated_at, "summary.updated_at")
-        if self.closed_at is not None:
-            _require_aware(self.closed_at, "summary.closed_at")
-        if self.head_committed_at is not None:
-            _require_aware(self.head_committed_at, "summary.head_committed_at")
+        object.__setattr__(self, "created_at", _require_utc(self.created_at, "summary.created_at"))
+        object.__setattr__(self, "updated_at", _require_utc(self.updated_at, "summary.updated_at"))
+        object.__setattr__(self, "closed_at", _optional_utc(self.closed_at, "summary.closed_at"))
+        object.__setattr__(
+            self,
+            "head_committed_at",
+            _optional_utc(self.head_committed_at, "summary.head_committed_at"),
+        )
 
 
 @dataclass(frozen=True)
@@ -279,11 +295,21 @@ class Checks:
     last_terminal_state: CheckState | None = None  # 最近一次 PASSED 或 FAILED
     terminal_changed_at: datetime | None = None  # PASSED <-> FAILED 翻转时刻
 
+    def __post_init__(self) -> None:
+        if self.last_terminal_state not in {None, CheckState.PASSED, CheckState.FAILED}:
+            raise InvalidInputError("last_terminal_state must be PASSED, FAILED or None")
+        object.__setattr__(
+            self,
+            "terminal_changed_at",
+            _optional_utc(self.terminal_changed_at, "checks.terminal_changed_at"),
+        )
+
     def with_previous(self, previous: Checks | None, at: datetime) -> Checks:
         """由领域层维护终态翻转，跨中间 PENDING 也不漏报。
 
         由应用层（SyncService）在写入仓储前读取已有 Checks 并调用本方法。
         """
+        _require_utc(at, "checks.with_previous.at")
         raise NotImplementedError
 
 
@@ -297,6 +323,11 @@ class Review:
     body: str = ""
     url: str | None = None
 
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "submitted_at", _require_utc(self.submitted_at, "review.submitted_at")
+        )
+
 
 @dataclass(frozen=True)
 class ThreadComment:
@@ -304,6 +335,9 @@ class ThreadComment:
     at: datetime
     body: str = ""
     url: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "at", _require_utc(self.at, "thread_comment.at"))
 
 
 @dataclass(frozen=True)
@@ -332,6 +366,9 @@ class Activity:
     url: str | None = None
     target: Account | None = None  # 被指派或被请求评审的人
     commit_sha: CommitSha | None = None  # PUSH 之后的头提交
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "at", _require_utc(self.at, "activity.at"))
 
 
 @dataclass(frozen=True)
@@ -376,7 +413,7 @@ class Fetched[T: PartData]:
     head_sha: CommitSha | None = None
 
     def __post_init__(self) -> None:
-        _require_aware(self.fetched_at, "fetched_at")
+        object.__setattr__(self, "fetched_at", _require_utc(self.fetched_at, "fetched_at"))
 
 
 @dataclass(frozen=True)
@@ -385,7 +422,7 @@ class PartStamp:
     head_sha: CommitSha | None = None
 
     def __post_init__(self) -> None:
-        _require_aware(self.fetched_at, "fetched_at")
+        object.__setattr__(self, "fetched_at", _require_utc(self.fetched_at, "fetched_at"))
 
 
 @dataclass(frozen=True)
@@ -485,6 +522,9 @@ class Blocker:
     turn: Turn
     since: datetime  # 该原因依据事件的时间，取法见 my-prs 规格的「停留天数」
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "since", _require_utc(self.since, "blocker.since"))
+
 
 @dataclass(frozen=True)
 class WorkItem(ABC):
@@ -581,6 +621,10 @@ class Snooze:
     until: datetime | None  # None 表示等到有新动静
     since: datetime
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "until", _optional_utc(self.until, "snooze.until"))
+        object.__setattr__(self, "since", _require_utc(self.since, "snooze.since"))
+
 
 @dataclass(frozen=True)
 class UserTracking:
@@ -601,6 +645,20 @@ class UserTracking:
     marked_sha: CommitSha | None = None
     marked_at: datetime | None = None
     false_positives: tuple[str, ...] = ()  # 被标为「无关」的信号代码
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "seen_at", _optional_utc(self.seen_at, "tracking.seen_at"))
+        object.__setattr__(
+            self,
+            "inbox_dismissed_at",
+            _optional_utc(self.inbox_dismissed_at, "tracking.inbox_dismissed_at"),
+        )
+        object.__setattr__(
+            self,
+            "review_dismissed_at",
+            _optional_utc(self.review_dismissed_at, "tracking.review_dismissed_at"),
+        )
+        object.__setattr__(self, "marked_at", _optional_utc(self.marked_at, "tracking.marked_at"))
 
     def mark_seen(self, at: datetime) -> UserTracking:
         raise NotImplementedError
@@ -651,6 +709,10 @@ class ReviewProgress:
     last_reviewed_sha: CommitSha | None = None
     matched_files: tuple[ChangedFile, ...] = ()
     possible_match: bool = False  # 文件列表不完整且未命中已知文件时为 True
+    syncing: bool = False  # 缺块时保持上次状态，并提示同步中
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "since", _require_utc(self.since, "review_progress.since"))
 
     @classmethod
     def of(
@@ -660,8 +722,11 @@ class ReviewProgress:
         tracking: UserTracking,
         policy: RepoPolicy,
         now: datetime,
+        *,
+        previous: ReviewProgress | None = None,
+        scopes: frozenset[ScopeName] = frozenset(),
     ) -> ReviewProgress | None:
-        """不在队列中时返回 None。"""
+        """不在队列中时返回 None。reviews 未获取时用 previous 保持上次状态。"""
         raise NotImplementedError
 
 
@@ -669,7 +734,9 @@ class ReviewProgress:
 
 
 class Clock(Protocol):
-    def now(self) -> datetime: ...
+    def now(self) -> datetime:
+        """必须返回带时区的 UTC。"""
+        ...
 
 
 @dataclass(frozen=True)
@@ -739,6 +806,11 @@ class SearchQuery:
     keyword: str | None = None
     updated_since: datetime | None = None
 
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "updated_since", _optional_utc(self.updated_since, "search.updated_since")
+        )
+
 
 class ScopeName(StrEnum):
     """同步范围的稳定标识，用于过滤、状态、诊断和命令行输出。"""
@@ -771,7 +843,17 @@ class ItemFilter:
     mergeable_unknown_only: bool = False
     missing_parts: frozenset[Part] = frozenset()
     pending_checks_only: bool = False
-    stale_before: datetime | None = None  # 指定块的 fetched_at 早于此则入选
+    stale_parts: frozenset[Part] = frozenset()  # 与 stale_before 一起使用；空表示不按过期筛
+    stale_before: datetime | None = None  # stale_parts 中任一块的 fetched_at 早于此则入选
+    outdated_parts: frozenset[Part] = frozenset()  # 摘要 updated_at 晚于该块 fetched_at 则入选
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "closed_since", _optional_utc(self.closed_since, "filter.closed_since")
+        )
+        object.__setattr__(
+            self, "stale_before", _optional_utc(self.stale_before, "filter.stale_before")
+        )
 
 
 class WorkItemRepository(Protocol):
@@ -819,8 +901,9 @@ class WorkItemRepository(Protocol):
         """全量轮次每批追加暂存成员，避免整包序列化 O(N^2) 写放大。"""
         ...
 
-    def commit_scope_run(self, scope: ScopeName, run_id: str) -> None:
-        """原子地用该 run_id 的暂存成员替换 scope 成员，并清理该来源的全部暂存行。"""
+    def commit_scope_run(self, scope: ScopeName, run_id: str) -> frozenset[ItemRef]:
+        """原子地用该 run_id 的暂存成员替换 scope 成员，并清理该来源的全部暂存行。
+        返回上一轮在该来源中、本轮已不在成员里的条目，供详情刷新复核。"""
         ...
 
     def scopes_of(self, ref: ItemRef) -> frozenset[ScopeName]: ...
@@ -852,6 +935,17 @@ class SyncState:
     run_started_at: datetime | None = None
     last_reconciled_at: datetime | None = None
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "watermark", _optional_utc(self.watermark, "sync.watermark"))
+        object.__setattr__(
+            self, "run_started_at", _optional_utc(self.run_started_at, "sync.run_started_at")
+        )
+        object.__setattr__(
+            self,
+            "last_reconciled_at",
+            _optional_utc(self.last_reconciled_at, "sync.last_reconciled_at"),
+        )
+
 
 @dataclass(frozen=True)
 class SyncStatus:
@@ -865,6 +959,12 @@ class SyncStatus:
     error_code: str | None = None  # 成功时为 None
     retry_at: datetime | None = None
     running: bool = False
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "last_success_at", _optional_utc(self.last_success_at, "status.last_success_at")
+        )
+        object.__setattr__(self, "retry_at", _optional_utc(self.retry_at, "status.retry_at"))
 
 
 class UsageLog(Protocol):
@@ -886,10 +986,10 @@ class UsageLog(Protocol):
 
 
 class SyncStateRepository(Protocol):
-    def load(self, scope: ScopeName) -> SyncState: ...
-    def save(self, scope: ScopeName, state: SyncState) -> None: ...
-    def record(self, status: SyncStatus) -> None: ...
-    def statuses(self) -> Sequence[SyncStatus]: ...
+    def load(self, owner_id: str, scope: ScopeName) -> SyncState: ...
+    def save(self, owner_id: str, scope: ScopeName, state: SyncState) -> None: ...
+    def record(self, owner_id: str, status: SyncStatus) -> None: ...
+    def statuses(self, owner_id: str) -> Sequence[SyncStatus]: ...
 
 
 @dataclass(frozen=True)
@@ -932,6 +1032,10 @@ class ItemCard:
     updated_at: datetime
     is_draft: bool = False
     head_sha: CommitSha | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "since", _require_utc(self.since, "card.since"))
+        object.__setattr__(self, "updated_at", _require_utc(self.updated_at, "card.updated_at"))
 
 
 @dataclass(frozen=True)
@@ -1014,8 +1118,37 @@ class SessionService(Protocol):
     def current_viewer(self) -> Viewer: ...
 
 
+class MyPrScope(StrEnum):
+    """我的 PR 顶层筛选。"""
+
+    ALL = "all"
+    NEEDS_ME = "needs_me"
+    WAITING_OTHERS = "waiting_others"
+
+
+class MyPrActionFilter(StrEnum):
+    """我的 PR 按动作细筛，与 my-prs 规格中的阻塞原因对应。"""
+
+    CODE_CHANGE = "code_change"  # 改代码总桶：回复评论、CI 失败、冲突/需更新
+    REPLY_COMMENT = "reply_comment"  # 回复评论改代码
+    CI_FAILED = "ci_failed"  # CI 失败改代码
+    CONFLICT_OR_BEHIND = "conflict_or_behind"  # 冲突 / 需更新分支
+    PENDING_VERIFY = "pending_verify"  # 待验证：需触发 CI、检查中
+    NEED_REVIEW = "need_review"  # 找人检视：等评审、等维护者
+    NEED_REVIEW_REMIND = "need_review_remind"  # 找人检视（超时需催办）
+    NEED_MERGE = "need_merge"  # 找人合入：可合入
+
+
+@dataclass(frozen=True)
+class MyPrQuery:
+    scope: MyPrScope = MyPrScope.ALL
+    action: MyPrActionFilter | None = None
+    include_drafts: bool = True
+    only_hidden: bool = False
+
+
 class MyPullRequestsService(Protocol):
-    def list(self, viewer: Viewer, only_hidden: bool = False) -> Sequence[ItemCard]: ...
+    def list(self, viewer: Viewer, query: MyPrQuery | None = None) -> Sequence[ItemCard]: ...
 
 
 class ReviewService(Protocol):

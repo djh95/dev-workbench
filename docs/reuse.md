@@ -2,7 +2,7 @@
 
 原则：能当依赖用的库直接依赖；许可为 MIT、BSD、Apache-2.0 或同类宽松许可的代码，改写进本仓库并保留出处；许可证不兼容、会另存 GitHub 令牌、或与本机 `gh` 身份冲突的项目，只看交互，不搬代码。新增依赖仍按 [AGENTS.md](../AGENTS.md) 先确认。
 
-本页对应决策见 [decisions](decisions.md)。工期按 [roadmap](roadmap.md) 的 73.5 人日估算。
+本页对应决策见 [decisions](decisions.md)。工期按 [roadmap](roadmap.md) 的 77 人日估算。
 
 ## 整仓产品
 
@@ -22,20 +22,22 @@ Gitify 会读取 `gh` 里的令牌再自己调 API。本仓库只通过 `gh api`
 
 | 库 | 许可 | 用在 | 何时引入 |
 |---|---|---|---|
-| FastAPI、Jinja2 | MIT / BSD | 已定的网页层 | F1 |
+| FastAPI、Jinja2、[`uvicorn`](https://www.uvicorn.org/) | MIT / BSD | 已定的网页层；`uvicorn` 负责本机监听 | F1 |
+| [`httpx`](https://www.python-httpx.org/) | BSD | 仅测试：FastAPI / Starlette 测试客户端 | F1 |
+| [`python-multipart`](https://github.com/Kludex/python-multipart) | Apache-2.0 | 页面表单提交 | F1 |
 | Ruff、mypy、pytest、import-linter、uv | 各自宽松许可 | 已定的检查与打包 | F1 |
 | [`codeowners`](https://github.com/sbdchd/codeowners) | MIT | 解析 CODEOWNERS；`of()` 已按最后一条匹配规则取所有者 | A1、B6 |
 | [`pathspec`](https://github.com/cpburnz/python-pathspec) | MPL-2.0 | 用户配置的路径 glob；作为未修改的依赖引入，并保留其许可说明 | F3、B6 |
 | [`filelock`](https://github.com/tox-dev/py-filelock) | MIT | 单数据目录只允许一个后台实例 | F7 |
 | [`platformdirs`](https://github.com/platformdirs/platformdirs) | MIT | 配置目录和数据目录 | F5 |
-| [`keyring`](https://github.com/jaraco/keyring) | MIT | 模型密钥、Slack 令牌进系统钥匙串 | E6 |
+| [`keyring`](https://github.com/jaraco/keyring) | MIT | 模型密钥、Slack 令牌进系统钥匙串 | C16、E6 |
 | [`slack-sdk`](https://github.com/slackapi/python-slack-sdk) | MIT | Slack 发送和成员搜索 | E10 |
 | [`detect-secrets`](https://github.com/Yelp/detect-secrets) | Apache-2.0 | 密钥扫描；内网地址规则另补 | E2 |
 
 命令行用标准库 `argparse`。配置用标准库 `tomllib`。SQLite 迁移用标准库实现，按编号记录已应用项并支持非连续编号，不另引第三方迁移库。
 `pathspec` 做 glob；CODEOWNERS 用 `codeowners`，因为 GitHub 的 CODEOWNERS 不支持 `!` 否定和 `[ ]` 字符组，且最后一条匹配生效。
 
-不引入：`PyGithub`（LGPL，且只覆盖 REST）、`githubkit`（要在本进程持有令牌）、各类 Slack 提醒 Action（跑在仓库 CI 上）。
+不引入：`PyGithub`（LGPL，且只覆盖 REST）、`githubkit`（要在本进程持有令牌）、`fastapi[standard]`（会带入未批准的额外依赖）、各类 Slack 提醒 Action（跑在仓库 CI 上）。
 
 ## 可借鉴代码
 
@@ -71,9 +73,9 @@ Gitify 会读取 `gh` 里的令牌再自己调 API。本仓库只通过 `gh api`
 
 | 范围 | 现估算 | 复用后大约 | 省下 |
 |---|---|---|---|
-| 准备与个人核心 M0–M3 | 44 人日 | 38.5–40.5 | 3–5 |
+| 准备与个人核心 M0–M3 | 47.5 人日 | 42–44 | 3–5 |
 | 分发与社区 M4–M7 | 29.5 人日 | 24–26 | 4–6 |
-| 全部 | 73.5 人日 | 62.5–66.5 | 7–11 |
+| 全部 | 77 人日 | 66–70 | 7–11 |
 
 省下的主要来自：
 
@@ -85,8 +87,8 @@ A4、B5、C3、C5、同步和页面仍是大头。套用 Octobox 或 Datasette �
 
 ## 引入顺序
 
-1. F1：网页与检查工具。
+1. F1：网页、`uvicorn`、表单解析、测试用 `httpx` 与检查工具。
 2. F3、F5、F7：`pathspec`、`platformdirs`、`filelock`。
 3. A1、A11、B6：`codeowners`；按上表改写 GraphQL 片段。
-4. C2：通知轮询和分批补全。
-5. M6：`keyring`、`slack-sdk`、`detect-secrets`。
+4. C2、C16：通知轮询和分批补全；`keyring`（GitHub Models 可选只读令牌）。
+5. M6：`slack-sdk`、`detect-secrets`。
