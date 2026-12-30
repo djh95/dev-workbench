@@ -2,7 +2,7 @@
 
 原则：能当依赖用的库直接依赖；许可为 MIT、BSD、Apache-2.0 或同类宽松许可的代码，改写进本仓库并保留出处；许可证不兼容、会另存 GitHub 令牌、或与本机 `gh` 身份冲突的项目，只看交互，不搬代码。新增依赖仍按 [AGENTS.md](../AGENTS.md) 先确认。
 
-本页对应决策见 [decisions](decisions.md)。工期按 [roadmap](roadmap.md) 的 65 人日估算。
+本页对应决策见 [decisions](decisions.md)。工期按 [roadmap](roadmap.md) 的 73.5 人日估算。
 
 ## 整仓产品
 
@@ -28,12 +28,11 @@ Gitify 会读取 `gh` 里的令牌再自己调 API。本仓库只通过 `gh api`
 | [`pathspec`](https://github.com/cpburnz/python-pathspec) | MPL-2.0 | 用户配置的路径 glob；作为未修改的依赖引入，并保留其许可说明 | F3、B6 |
 | [`filelock`](https://github.com/tox-dev/py-filelock) | MIT | 单数据目录只允许一个后台实例 | F7 |
 | [`platformdirs`](https://github.com/platformdirs/platformdirs) | MIT | 配置目录和数据目录 | F5 |
-| [`yoyo-migrations`](https://ollycope.com/software/yoyo/latest/) | Apache-2.0 | SQLite 迁移；按迁移编号记录已应用项，支持非连续编号 | F5 |
 | [`keyring`](https://github.com/jaraco/keyring) | MIT | 模型密钥、Slack 令牌进系统钥匙串 | E6 |
 | [`slack-sdk`](https://github.com/slackapi/python-slack-sdk) | MIT | Slack 发送和成员搜索 | E10 |
 | [`detect-secrets`](https://github.com/Yelp/detect-secrets) | Apache-2.0 | 密钥扫描；内网地址规则另补 | E2 |
 
-命令行用标准库 `argparse`。配置用标准库 `tomllib`。
+命令行用标准库 `argparse`。配置用标准库 `tomllib`。SQLite 迁移用标准库实现，按编号记录已应用项并支持非连续编号，不另引第三方迁移库。
 `pathspec` 做 glob；CODEOWNERS 用 `codeowners`，因为 GitHub 的 CODEOWNERS 不支持 `!` 否定和 `[ ]` 字符组，且最后一条匹配生效。
 
 不引入：`PyGithub`（LGPL，且只覆盖 REST）、`githubkit`（要在本进程持有令牌）、各类 Slack 提醒 Action（跑在仓库 CI 上）。
@@ -51,7 +50,7 @@ Gitify 会读取 `gh` 里的令牌再自己调 API。本仓库只通过 `gh api`
 | GitHub [CODEOWNERS 语法](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) | 文档 | 最后一条匹配生效、路径大小写敏感、非法行跳过 | B6 | 解析交给 `codeowners` 库 |
 | Octobox 的归档与再出现 | 只借交互 | 无活动则离开首页，有新动静再回来 | C5、C6 | 不复制其 Ruby 源码 |
 
-`cli/cli` 的检查汇总查询已处理 `CheckRun` 与 `StatusContext` 两种节点，以及 `pageInfo` 续页。写 A1 时先对照这些片段，再按本仓库字段裁剪。
+`cli/cli` 的检查汇总查询已处理 `CheckRun` 与 `StatusContext` 两种节点，以及 `pageInfo` 续页。写 A11 时先对照这些片段，再按本仓库字段裁剪。
 
 ## 必须自写
 
@@ -60,6 +59,7 @@ Gitify 会读取 `gh` 里的令牌再自己调 API。本仓库只通过 `gh api`
 - 我的 PR 卡在哪、轮到谁（[my-prs](specs/my-prs.md)）
 - 按路径发现待检视 PR，以及检视进度（[review-queue](specs/review-queue.md)）
 - 收件箱分组、相关性、为何出现（[inbox](specs/inbox.md)）
+- 按条目绑定并恢复本机会话（[sessions](specs/sessions.md)）
 - 诊断页
 - 社区分诊队列
 - 确认后才写到 GitHub
@@ -71,22 +71,22 @@ Gitify 会读取 `gh` 里的令牌再自己调 API。本仓库只通过 `gh api`
 
 | 范围 | 现估算 | 复用后大约 | 省下 |
 |---|---|---|---|
-| 准备与个人核心 M0–M3 | 35.5 人日 | 30–32 | 3–4 |
+| 准备与个人核心 M0–M3 | 44 人日 | 38.5–40.5 | 3–5 |
 | 分发与社区 M4–M7 | 29.5 人日 | 24–26 | 4–6 |
-| 全部 | 65 人日 | 54–58 | 8–12 |
+| 全部 | 73.5 人日 | 62.5–66.5 | 7–11 |
 
 省下的主要来自：
 
-- 依赖：迁移、锁、目录、CODEOWNERS、钥匙串、Slack、密钥扫描，大约 3–5 人日
+- 依赖：锁、目录、CODEOWNERS、钥匙串、Slack、密钥扫描，大约 3–5 人日
 - 借鉴：GraphQL 字段、两阶段拉取、通知分批补全、检查节点处理，大约 3–5 人日
 - 交互：归档后再出现、列表与详情分离，大约 1–2 人日
 
-A4、B5、C3、C5、同步和页面仍是大头。套用 Octobox 或 Datasette 后还要改登录方式、许可证和产品规则，总工作量通常不会下降。任务表里的人日先不改，M1 结束后按实际耗时校准。
+A4、B5、C3、C5、同步和页面仍是大头。套用 Octobox 或 Datasette 后还要改登录方式、许可证和产品规则，总工作量通常不会下降。M1 结束后按实际耗时校准。
 
 ## 引入顺序
 
 1. F1：网页与检查工具。
-2. F3、F5、F7：`pathspec`、`platformdirs`、`yoyo-migrations`、`filelock`。
-3. A1、B6：`codeowners`；按上表改写 GraphQL 片段。
+2. F3、F5、F7：`pathspec`、`platformdirs`、`filelock`。
+3. A1、A11、B6：`codeowners`；按上表改写 GraphQL 片段。
 4. C2：通知轮询和分批补全。
 5. M6：`keyring`、`slack-sdk`、`detect-secrets`。

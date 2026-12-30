@@ -16,13 +16,18 @@ from enum import Enum, StrEnum
 from types import MappingProxyType
 from typing import Protocol
 
-_SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._-]*$")
 
 
 def _freeze_map[K, V](value: Mapping[K, V]) -> Mapping[K, V]:
     if isinstance(value, MappingProxyType):
         return value
     return MappingProxyType(dict(value))
+
+
+def _require_aware(value: datetime, label: str) -> None:
+    if value.tzinfo is None or value.tzinfo.utcoffset(value) is None:
+        raise InvalidInputError(f"{label} must be timezone-aware UTC")
 
 
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
@@ -81,8 +86,11 @@ class CommitSha:
     value: str
 
     def __post_init__(self) -> None:
-        if not _COMMIT_SHA_RE.fullmatch(self.value):
+        normalized = self.value.lower()
+        if not _COMMIT_SHA_RE.fullmatch(normalized):
             raise InvalidInputError(f"invalid commit sha: {self.value!r}")
+        if normalized != self.value:
+            object.__setattr__(self, "value", normalized)
 
 
 @dataclass(frozen=True)
@@ -122,6 +130,11 @@ class Account:
     id: str
     login: str = field(compare=False)
     is_bot: bool = field(default=False, compare=False)
+
+    def __post_init__(self) -> None:
+        for label, part in (("forge", self.forge), ("id", self.id), ("login", self.login)):
+            if not part or part.startswith("-"):
+                raise InvalidInputError(f"invalid account {label}: {part!r}")
 
 
 class ItemState(StrEnum):
@@ -199,6 +212,9 @@ class Mention:
     at: datetime
     url: str | None = None
 
+    def __post_init__(self) -> None:
+        _require_aware(self.at, "mention.at")
+
 
 @dataclass(frozen=True)
 class UndoToken:
@@ -224,7 +240,15 @@ class Summary:
     assignees: tuple[Account, ...] = ()
     is_draft: bool = False
     head_sha: CommitSha | None = None
-    head_committed_at: datetime | None = None  # 用于判定头提交之后是否已触发 CI
+    head_committed_at: datetime | None = None  # 头提交推送时间；平台未给时回退到提交时间
+
+    def __post_init__(self) -> None:
+        _require_aware(self.created_at, "summary.created_at")
+        _require_aware(self.updated_at, "summary.updated_at")
+        if self.closed_at is not None:
+            _require_aware(self.closed_at, "summary.closed_at")
+        if self.head_committed_at is not None:
+            _require_aware(self.head_committed_at, "summary.head_committed_at")
 
 
 @dataclass(frozen=True)
@@ -351,11 +375,17 @@ class Fetched[T: PartData]:
     fetched_at: datetime
     head_sha: CommitSha | None = None
 
+    def __post_init__(self) -> None:
+        _require_aware(self.fetched_at, "fetched_at")
+
 
 @dataclass(frozen=True)
 class PartStamp:
     fetched_at: datetime
     head_sha: CommitSha | None = None
+
+    def __post_init__(self) -> None:
+        _require_aware(self.fetched_at, "fetched_at")
 
 
 @dataclass(frozen=True)
@@ -647,7 +677,7 @@ class Batch[T]:
     items: tuple[T, ...]
     next_cursor: str | None  # None 表示已到末尾
     total_count: int | None = None  # 平台可提供时填写，用于进度显示
-    cost: int = 0  # 主限流消耗（GraphQL 点数或 REST 次数）；搜索调用不计入
+    cost: int = 0  # 主限流消耗（GraphQL 点数或 REST 次数）；搜索消耗的点数计入此处
     search_requests: int = 0  # 本批实际发出的搜索请求次数，含重试；非搜索调用为 0
 
 
@@ -740,6 +770,8 @@ class ItemFilter:
     closed_since: datetime | None = None
     mergeable_unknown_only: bool = False
     missing_parts: frozenset[Part] = frozenset()
+    pending_checks_only: bool = False
+    stale_before: datetime | None = None  # 指定块的 fetched_at 早于此则入选
 
 
 class WorkItemRepository(Protocol):
@@ -899,6 +931,7 @@ class ItemCard:
     since: datetime
     updated_at: datetime
     is_draft: bool = False
+    head_sha: CommitSha | None = None
 
 
 @dataclass(frozen=True)

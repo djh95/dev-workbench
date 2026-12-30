@@ -15,6 +15,7 @@ WorkItem 1 ── * Activity / Link
 Account（平台账号，按稳定 ID 判等）
 Viewer（本机使用者的跨仓库视角；M4 起由 User 按角色/能力组装）
 (owner_id, ItemRef) ── UserTracking
+(owner_id, ItemRef) ── AgentSession（当前会话与历史）
 Module ── RepositoryScope, owners（M5）
 Notification ── WorkItem, recipient ── * Delivery（M6）
 ```
@@ -29,13 +30,14 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 | `Viewer` | 归属键、主账号、别名账号、关注路径、关键词 | `owns(account)`、`matched_paths(repo, files)` |
 | `User`（M4 引入） | 本机身份、角色与偏好 | `can(capability, repo)` |
 | `UserTracking` | 已读、延后、收件箱/检视各自忽略、关注、手动入队、检视标记 | `mark_seen()`、`snooze_until()`、`dismiss_inbox()`、`dismiss_review()`、`is_visible(item, viewer, policy, now)` |
+| `AgentSession` | 条目、入口、会话 ID、名字、工作目录、是否当前 | `bind(entry, session_id)`、`archive()`、`restore_as_current()` |
 | `Module`（M5） | 路径与标签范围、负责人 | `covers(item)`、`suggest_owner(item)` |
 | `Notification`（M6） | 类型、条目、接收人、发起人 | `dedup_key()`、`can_send(history, now)` |
 | `Delivery`（M6） | 渠道、状态、外部 ID | `mark_sent()`、`mark_unknown()` |
 
 ## 值对象
 
-不可变，按值比较，创建时校验：`ItemRef`（含平台、仓库、类型、编号）、`RepoRef`、`CommitSha`、`Account`、`Reason`、`Mention`、`UndoToken`。
+不可变，按值比较，创建时校验：`ItemRef`（含平台、仓库、类型、编号）、`RepoRef`、`CommitSha`、`Account`、`Reason`、`Mention`、`UndoToken`。`CommitSha` 存为小写十六进制。`RepoRef` 与 `Account` 的标识段不能为空，也不能以 `-` 开头。跨模块时间必须带时区。
 需要区分「尚未获取」和「平台无法判断」的字段（如可合并状态），后者用显式的 `UNKNOWN` 表示；其余字段的 `None` 含义见 [interfaces](interfaces.md#通用约定)。
 `Checks` 负责在领域层维护 `PASSED ↔ FAILED` 终态翻转（`with_previous`），不把状态判断下沉到仓储。
 
@@ -54,7 +56,8 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 
 ## 接口（由基础设施层实现）
 
-- `WorkItemRepository`、`TrackingRepository`、`SyncStateRepository`、`UsageLog`、`Clock`
+- `WorkItemRepository`、`TrackingRepository`、`AgentSessionRepository`、`SyncStateRepository`、`UsageLog`、`Clock`
+- `LocalAgent`：检测本机入口，并按会话 ID 创建或恢复。
 - `UserRepository`（M4）、`DeliveryRepository`（M6）
 - `ForgeGateway`：读取平台数据并返回分块补丁 `ItemPatch`，由仓储合成实体。写能力是单独的 `ForgeWriter`（M6）。
 - `NotificationChannel`：投递通知（M6）。

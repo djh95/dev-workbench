@@ -39,19 +39,20 @@ workbench/
   cli/                   命令行
   services/
     session.py  sync.py  my_prs.py  review.py  tracking.py  inbox.py
-    detail.py  diagnosis.py  handoff.py
+    detail.py  diagnosis.py  handoff.py  item_session.py
     access.py（M4）  notify.py（M6）
   domain/
     shared/              值对象、错误
     code/                WorkItem、PullRequest、Issue、RepoPolicy
     people/              Viewer（M4 补 User、Role、Capability）
-    tracking/            UserTracking、ReviewProgress
+    tracking/            UserTracking、ReviewProgress、AgentSession
     community/           Module、TriageBoard（M5）
     notify/              Notification、Delivery、AccountLink（M6）
     ports.py             仓储与平台接口
   infra/
     db/                  仓储实现
     forges/github/       平台适配与对象映射
+    agents/              本机编码代理的检测、创建与恢复
     channels/            通知渠道实现
 migrations/
 tests/
@@ -90,6 +91,7 @@ ReviewQueuePage → ReviewService.queue(viewer)
 | 新的可筛选字段 | 登记到 `FieldCatalog` | 视图引擎 |
 | 新配置来源或备份位置 | 实现 `ConfigSource` 或 `BackupStore` | 调用方 |
 | 新通知渠道 | 实现 `NotificationChannel` | 调用方 |
+| 新的本机代理入口 | 实现 `LocalAgent` | 会话绑定与页面 |
 | 新角色 | 组合已有能力 | 检查权限的代码 |
 
 领域对象的设计见 [domain](domain.md)。
