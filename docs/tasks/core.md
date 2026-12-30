@@ -9,8 +9,9 @@
 | P2 | 标注约 20 条真实样例 | T0 | 0.5 | 按 [setup](../specs/setup.md) 规则从本机账号勾选确认关注范围后，标注约 20 条真实样例，每条有链接、期望结论和理由 |
 | P3 | 用页面草图（依据 [community](../specs/community.md) 草案和各规格的界面一节绘制）访谈 1–2 位 Maintainer | T0 | 0.5 | 记录现状做法、最想要的功能和是否愿意试用 |
 | F1 | 工程骨架与检查命令 | T0 | 1 | 按 [代码风格](../style.md) 配置工具，一条命令跑完格式、类型、测试、分层检查；CI 在 ubuntu-latest 与 windows-latest 同样执行单元测试；合入后把该 CI 设为 `main` 的必需检查，`main` 不要求另一人批准，并打开管理员也必须遵守保护；含文档检查脚本，校验任务表与路线图的数字、依赖图、文档行数和链接 |
-| F8 | 核心值对象、枚举、错误与分块数据 | F1 | 0.5 | 不变量与 Checks 终态翻转有单测；ItemRef 含类型且唯一，编号拒绝布尔值；CommitSha 归一为小写；RepoRef、Account 拒绝空段和以 `-` 开头的段，登录名拒绝空白和 `/`；时间必须带时区并归一为 UTC；`Summary.is_private` 未知可表达；未知值可表达；枚举与值对象齐全（含 `IssueType`、`ScopeName`、`Mention`）；含错误类型与分块数据，含 `Checks.with_previous` |
-| F2 | WorkItem、PullRequest、Activity | F8 | 0.5 | 落地 `WorkItem`、`PullRequest`、`Activity`；分块为 `None` 表示尚未获取；`Activity` 时间带时区并归一为 UTC；`involves`、`last_mention`、`last_human_activity` 留给 F3 |
+| F8 | 核心值对象、枚举与错误 | F1 | 0.5 | 不变量有单测；ItemRef 含类型且唯一，编号拒绝布尔值；CommitSha 归一为小写；RepoRef、Account 拒绝空段和以 `-` 开头的段，登录名拒绝空白和 `/`；时间必须带时区并归一为 UTC；未知值可表达；枚举与值对象齐全（含 `IssueType`、`ScopeName`、`Mention`、`Reason`）；含错误类型 |
+| F9 | 分块数据与 Checks 终态翻转 | F8 | 0.5 | 落地分块数据，含 `Summary`、`Files`、`Checks`、`Reviews`、`Activities`、`Links`、`ItemPatch`；`Activity` 作为分块记录随 `Activities` 落地；Checks 终态翻转有单测；`Summary.is_private` 未知可表达；时间必须带时区并归一为 UTC |
+| F2 | WorkItem、PullRequest、Activity | F9 | 0.5 | 落地 `WorkItem`、`PullRequest`，并把活动挂到实体上；分块为 `None` 表示尚未获取；`Activity` 时间带时区并归一为 UTC；`involves`、`last_mention`、`last_human_activity` 留给 F3 |
 | F3 | Viewer、RepoPolicy、RepositoryCatalog 与 BlockerRule 接口 | F2 | 0.5 | Viewer 能判断账号归属（含别名）和路径命中；RepoPolicy 能识别机器人；`WorkItem` 的 `involves`、`last_mention`、`last_human_activity` 有测试 |
 | F4 | ForgeGateway、仓储接口（WorkItem/SyncState）、Clock、假实现与契约测试 | F3 | 1 | 假实现通过契约测试；`Clock.now` 返回 UTC；`SyncState` 按 `owner_id` 分开；`commit_scope_run` 返回消失成员 |
 | F5 | 配置加载与 SQLite 迁移 | F1 | 0.5 | 空库可升级；用标准库实现支持非连续编号的迁移器；列出本机 TOML 配置键、类型和默认值，未知键被拒绝并提示；错误配置给出明确提示；连接按线程隔离并配 WAL/busy_timeout/foreign_keys/BEGIN IMMEDIATE；只读打开 WAL 库的方式按 [handoff](../specs/handoff.md)。会话相关键在 A12 补入 |
@@ -31,4 +32,4 @@
 | A10 | 「详情刷新」同步范围 | A11, A2, A3, A5 | 1 | 按 [sync](../specs/sync.md) 的过期条件、15 分钟 TTL、消失成员复核和优先级补取；M1 先覆盖我创建的 PR，后续来源接入后纳入该页范围；同一头提交下检查完成、冲突变化、新评论和新评审能在下一轮或 TTL 到期后出现；单轮不超过 100 条或 50 点 |
 | A7 | M1 集成与真实数据核对 | A2, A3, A5, A6, A10, A12, A13, A14, P2, A8, A9 | 0.5 | 接通 SyncService 与 UsageLog；真实 PR 结论与 P2 人工判断一致；CLI 与页面输出一致；只读冒烟通过；我的 PR 可打开并恢复会话 |
 
-合计约 23 人日。
+合计约 23.5 人日。

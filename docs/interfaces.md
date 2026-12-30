@@ -1,15 +1,16 @@
 # 模块接口（草案 v0）
 
 个人核心阶段（M1–M3）的接口定义在 [`contracts/core_v0.py`](../contracts/core_v0.py)。
-评审通过后，由下表任务按里程碑拆入正式代码并补齐假实现与契约测试。`F8`、`F2`–`F4` 落地期间仍按段替换草案。`F4` 完成后，已落地的段改为只读；`A12`、`A13` 仍可把会话端口补进草案，其他后续任务改正式代码和本文。全部落地后删除草案文件。
+评审通过后，由下表任务按里程碑拆入正式代码并补齐假实现与契约测试。`F8`、`F9`、`F2`–`F4` 落地期间仍按段替换草案。`F4` 完成后，已落地的段改为只读；`A12`、`A13` 仍可把会话端口补进草案，其他后续任务改正式代码和本文。全部落地后删除草案文件。
 M4 以后的接口在对应关口通过后再定义。
 
 ## 接口归属
 
 | 接口 | 定义 | 实现 | 主要使用方 |
 |---|---|---|---|
-| 值对象（含 `CommitSha`、`ItemRef`、`Mention`）、枚举（含 `IssueType`、`ScopeName`）、错误、分块数据（含 `Checks.with_previous`） | F8 | F8 | 全部 |
-| `WorkItem`、`PullRequest`、`Activity` | F2 | F2 | 全部 |
+| 值对象（含 `CommitSha`、`ItemRef`、`Mention`、`Reason`）、枚举（含 `IssueType`、`ScopeName`）、错误 | F8 | F8 | 全部 |
+| 分块数据（含 `Checks.with_previous`；`Activity` 作为分块记录） | F9 | F9 | 全部 |
+| `WorkItem`、`PullRequest`，以及把活动挂到实体上 | F2 | F2 | 全部 |
 | `WorkItem` 上依赖 `Viewer`、`RepoPolicy` 的方法 | F2 | F3 | 收件箱、诊断、社区看板 |
 | `Issue` | C1 | C1 | M3 同步、规则与服务 |
 | `Viewer`、`RepoPolicy`、`RepositoryCatalog`、`Blocker`、`BlockerRule` | F3 | F3、F7、A4 | 规则与服务 |
