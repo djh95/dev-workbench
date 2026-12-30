@@ -64,6 +64,7 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 - `ForgeGateway`：读取平台数据并返回分块补丁 `ItemPatch`，由仓储合成实体。写能力是单独的 `ForgeWriter`（M6）。
 - `NotificationChannel`：投递通知（M6）。
 - 配置与备份对象见 [storage-sync](specs/storage-sync.md)；自定义视图见 [views](specs/views.md)；账号关联见 [account-links](specs/account-links.md)。
+- 本机 TOML 由 `LocalConfig` 加载；SQLite 连接与迁移在基础设施层，不进入领域判断。
 
 接口按用例需要定义，不做通用的万能仓储。仓储和平台接口同时服务于测试替身与并行开发。
 
