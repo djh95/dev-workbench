@@ -1,7 +1,7 @@
 # 模块接口（草案 v0）
 
 个人核心阶段（M1–M3）的接口定义在 [`contracts/core_v0.py`](../contracts/core_v0.py)。
-评审通过后，由下表任务按里程碑拆入正式代码并补齐假实现与契约测试。每个任务落地某一段后，在同一次改动里把草案中的这一段换成从正式代码导入，草案只保留尚未落地的部分；全部落地后删除草案文件。
+评审通过后，由下表任务按里程碑拆入正式代码并补齐假实现与契约测试。`F2`–`F4` 落地期间仍按段替换草案。`F4` 完成后，草案改为只读参考，后续任务改正式代码和本文，不再并行改 `contracts/core_v0.py`。全部落地后删除草案文件。
 M4 以后的接口在对应关口通过后再定义。
 
 ## 接口归属
@@ -12,7 +12,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `WorkItem` 上依赖 `Viewer`、`RepoPolicy` 的方法 | F2 | F3 | 收件箱、诊断、社区看板 |
 | `Issue` | C1 | C1 | M3 同步、规则与服务 |
 | `Viewer`、`RepoPolicy`、`RepositoryCatalog`、`Blocker`、`BlockerRule` | F3 | F3、F7、A4 | 规则与服务 |
-| `ForgeGateway` | F4 | A1 实现客户端与 `fetch`；A2 映射我创建的 PR；B3 补文件列表续页；C2 补 Issue 与「涉及我的」取数 | 同步 |
+| `ForgeGateway` | F4 | A1 实现客户端；A11 实现 `fetch`；A2 映射我创建的 PR；B3 补文件列表续页；C2 补 Issue 与「涉及我的」取数 | 同步 |
 | `WorkItemRepository`、`SyncStateRepository`、`SyncState`、`SyncStatus`、`Clock` | F4 | A3、F4 | 同步与服务 |
 | `Page`（含 `required_capability`） | F6 | 各页面 | `app.py` |
 | `SessionService`、`ItemCard`、`MyPullRequestsService`（协议与假实现） | F7 | F7、A6 | 页面、命令行 |
@@ -40,7 +40,8 @@ M4 以后的接口在对应关口通过后再定义。
 - `ItemRef` 包含 `kind`，兼容 PR/MR 与 Issue 编号独立的代码平台。
 - `Links` 写入独立有向边，查询时双向检索，不要求对端条目已存在缓存。
 - 平台只返回「未找到」时，条目归入 `inaccessible`；只有确认已删除或转移后才归入 `gone`。
-- `cost` 只计主限流（GraphQL 点数或 REST 次数）。搜索请求次数含重试，由 `Batch.search_requests` 汇总进 `SyncStatus.search_requests`。
+- `ForgeGateway.search` 走 GraphQL `search`。搜索消耗的点数计入 `cost`；`search_requests` 只记调用次数，含重试。
+- `cost` 计主限流（GraphQL 点数或 REST 次数），由各批汇总进 `SyncStatus`。搜索请求次数另记入 `SyncStatus.search_requests`。
 
 ## 同步一轮的约定
 
@@ -53,11 +54,12 @@ M4 以后的接口在对应关口通过后再定义。
    - 保存 `resume_cursor` 与实时进度。
 4. 遇到 `CursorExpiredError` 时清除断点并重启本轮。
 5. 全部完成后，全量来源调用 `commit_scope_run`，再把 `watermark` 推进为 `run_started_at` 并清除断点。
-6. 全部来源结束后运行一次 `DETAIL_REFRESH`：对 [sync](specs/sync.md) 所列范围，按该页的过期条件选出要补的块，在单轮消耗预算内用 `fetch` 补取。
+6. 全部来源结束后运行一次 `DETAIL_REFRESH`：对 [sync](specs/sync.md) 所列范围，按该页的过期条件、消失成员复核和优先级选出要补的块，在单轮消耗预算内用 `fetch` 补取。
 
 ## 尚未覆盖
 
 - 通知接口（GitHub Notifications API）作为补充信号。
+- `AgentSessionRepository`、`LocalAgent` 与条目会话服务，在 A12、A13 实现时写入草案。
 - 每日对账（C10）调用的专用调度入口，在 C10 实现时补入 `SyncService`。
 - 阻塞原因的代码见 my-prs 规格的代码列，范围名见 `ScopeName`；错误码清单由各实现任务在代码中集中登记。
 

@@ -2,7 +2,7 @@
 
 属于候选项。安全边界见 [security](../security.md)。
 
-不调用模型的交接见 [handoff](handoff.md)。
+不调用模型的交接见 [handoff](handoff.md)。按条目拉起本机代理见 [sessions](sessions.md)。
 
 ## 候选能力
 

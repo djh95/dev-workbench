@@ -29,6 +29,7 @@
 - [review-queue](docs/specs/review-queue.md)：待我检视
 - [inbox](docs/specs/inbox.md)：收件箱、相关条目、关联列表
 - [handoff](docs/specs/handoff.md)：交给代理与命令行
+- [sessions](docs/specs/sessions.md)：按条目打开本机会话
 - [views](docs/specs/views.md)：自定义视图
 - [setup](docs/specs/setup.md)：安装与首次向导
 - [storage-sync](docs/specs/storage-sync.md)：配置共享与备份
