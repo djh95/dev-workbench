@@ -12,7 +12,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `WorkItem` 上依赖 `Viewer`、`RepoPolicy` 的方法 | F2 | F3 | 收件箱、诊断、社区看板 |
 | `Issue` | C1 | C1 | M3 同步、规则与服务 |
 | `Viewer`、`RepoPolicy`、`RepositoryCatalog`、`Blocker`、`BlockerRule` | F3 | F3、F7、A4 | 规则与服务 |
-| `ForgeGateway` | F4 | A1、A2、B3、C2 | 同步 |
+| `ForgeGateway` | F4 | A1 实现客户端与 `fetch`；A2 映射我创建的 PR；B3 补文件列表续页；C2 补 Issue 与「涉及我的」取数 | 同步 |
 | `WorkItemRepository`、`SyncStateRepository`、`SyncState`、`SyncStatus`、`Clock` | F4 | A3、F4 | 同步与服务 |
 | `Page`（含 `required_capability`） | F6 | 各页面 | `app.py` |
 | `SessionService`、`ItemCard`、`MyPullRequestsService`（协议与假实现） | F7 | F7、A6 | 页面、命令行 |
@@ -28,19 +28,19 @@ M4 以后的接口在对应关口通过后再定义。
 ## 通用约定
 
 - 接口一律同步调用。所有时间都是带时区的 UTC。
-- 跨模块传递的数据不可变：集合用 `tuple`、`frozenset`，映射用 `MappingProxyType`，默认值为空的只读映射。状态变更方法返回新实例。
+- 跨模块传递的数据不可变：集合用 `tuple`、`frozenset`，映射在构造时复制为 `MappingProxyType`，调用方事后修改原字典不影响已构造对象。状态变更方法返回新实例。
 - 区分三种「没有」：分块数据为 `None` 表示尚未获取；空集合表示确认没有；`UNKNOWN` 表示平台暂时无法判断。其余字段的 `None` 含义：`closed_at` 表示仍开放，`head_sha`、`commit_sha` 表示没有对应的提交，`url`、`total_count` 表示平台未提供，`author`、`actor` 表示账号已删除。
-- 列表查询无结果时返回空序列。按标识取单个对象时，仓储返回 `None`，服务抛 `NotFoundError`。
+- 列表查询无结果时返回空序列。按标识取单个对象时，仓储返回 `None`，服务抛 `NotFoundError`。例外：`TrackingRepository.get` 没有记录时返回默认值；`DiagnosisService.diagnose` 用 `found=False` 表示未找到。
 - 平台错误统一转换为 `WorkbenchError` 的子类，不向上泄露子进程或 HTTP 异常。
 - 分页游标对调用方不透明。`authored`、`search`、`updated_in_repo` 至少返回 `SUMMARY`。
 - 领域层和服务层只返回稳定代码（`Reason.code`、`status`、`error_code`），显示文案由入口层翻译。
 - 写入接口必须幂等。`WorkItemRepository.forget` 只清缓存与索引，绝不删除 `UserTracking` 等个人数据。
-- 文件和检查块跟随头提交。头提交变化后旧块保留，且不覆盖与新头提交对应的块，读取时按尚未获取处理；其余块按 `fetched_at` 合并。
+- 文件和检查块跟随头提交。头提交变化后旧块保留，且不覆盖与新头提交对应的块，读取时按尚未获取处理；`find_open_by_files` 不使用落后头提交的文件索引。其余块按 `fetched_at` 合并。同一头提交下的检查、评审、活动刷新条件见 [sync](specs/sync.md)。
 - `Checks.with_previous` 由应用层（`SyncService`）在 `apply` 前读取已有 `Checks` 并调用，仓储层不做业务判断。`inbox_dismissed_while_draft` 的自动解除在读取时由 `is_visible` 判定，不依赖同步时的额外处理。
 - `ItemRef` 包含 `kind`，兼容 PR/MR 与 Issue 编号独立的代码平台。
 - `Links` 写入独立有向边，查询时双向检索，不要求对端条目已存在缓存。
 - 平台只返回「未找到」时，条目归入 `inaccessible`；只有确认已删除或转移后才归入 `gone`。
-- `cost` 只计主限流（GraphQL 点数或 REST 次数），搜索请求次数单独记入 `SyncStatus.search_requests`。
+- `cost` 只计主限流（GraphQL 点数或 REST 次数）。搜索请求次数含重试，由 `Batch.search_requests` 汇总进 `SyncStatus.search_requests`。
 
 ## 同步一轮的约定
 
@@ -53,7 +53,7 @@ M4 以后的接口在对应关口通过后再定义。
    - 保存 `resume_cursor` 与实时进度。
 4. 遇到 `CursorExpiredError` 时清除断点并重启本轮。
 5. 全部完成后，全量来源调用 `commit_scope_run`，再把 `watermark` 推进为 `run_started_at` 并清除断点。
-6. 全部来源结束后运行一次 `DETAIL_REFRESH`：对我创建的、「涉及我的」与命中关注路径的条目，从仓储选出缺失、头提交已变或可合并状态未知的块，在单轮消耗预算内用 `fetch` 补取。
+6. 全部来源结束后运行一次 `DETAIL_REFRESH`：对 [sync](specs/sync.md) 所列范围，按该页的过期条件选出要补的块，在单轮消耗预算内用 `fetch` 补取。
 
 ## 尚未覆盖
 
