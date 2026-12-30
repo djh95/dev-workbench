@@ -12,7 +12,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `WorkItem` 上依赖 `Viewer`、`RepoPolicy` 的方法 | F2 | F3 | 收件箱、诊断、社区看板 |
 | `Issue` | C1 | C1 | M3 同步、规则与服务 |
 | `Viewer`、`RepoPolicy`、`RepositoryCatalog`、`Blocker`、`BlockerRule` | F3 | F3、F7、A4 | 规则与服务 |
-| `ForgeGateway` | F4 | A1、A2、B3、C2、C13 | 同步 |
+| `ForgeGateway` | F4 | A1、A2、B3、C2 | 同步 |
 | `WorkItemRepository`、`SyncStateRepository`、`SyncState`、`SyncStatus`、`Clock` | F4 | A3、F4 | 同步与服务 |
 | `Page`（含 `required_capability`） | F6 | 各页面 | `app.py` |
 | `SessionService`、`ItemCard`、`MyPullRequestsService`（协议与假实现） | F7 | F7、A6 | 页面、命令行 |
@@ -53,7 +53,7 @@ M4 以后的接口在对应关口通过后再定义。
    - 保存 `resume_cursor` 与实时进度。
 4. 遇到 `CursorExpiredError` 时清除断点并重启本轮。
 5. 全部完成后，全量来源调用 `commit_scope_run`，再把 `watermark` 推进为 `run_started_at` 并清除断点。
-6. 全部来源结束后运行一次 `DETAIL_REFRESH`：对「涉及我的」与命中关注路径的条目，从仓储选出缺失、头提交已变或可合并状态未知的块，在单轮消耗预算内用 `fetch` 补取。
+6. 全部来源结束后运行一次 `DETAIL_REFRESH`：对我创建的、「涉及我的」与命中关注路径的条目，从仓储选出缺失、头提交已变或可合并状态未知的块，在单轮消耗预算内用 `fetch` 补取。
 
 ## 尚未覆盖
 
