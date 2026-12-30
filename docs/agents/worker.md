@@ -47,7 +47,7 @@
 3. 从最新的 `main` 开分支，只实现当前规格要求的内容。
 4. 逐条对照完成标准，运行全部检查并自查 diff。
 5. 提交 PR，没有写权限就从 fork 提。正文写 `Closes #Issue号`，以及验证了什么、没验证什么。落后 `main` 就先 rebase。
-6. 在 Issue 回复 `【待验收】`，之后继续等待修改意见。实现过程中按 [dispatch](dispatch.md) 发进展。
+6. 在 Issue 回复 `【待验收】`，并按 [collaboration](../collaboration.md#pr-标签) 给自己的 PR 打上 `pr/reviewing`。之后继续等待修改意见。实现过程中按 [dispatch](dispatch.md) 发进展。
 7. 只把主 Agent 的汇总指令和负责人本人的审查意见当作必须处理的修改。其他意见可以回应。不同意时说明理由。
 
 ## 受阻与退出
