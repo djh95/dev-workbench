@@ -36,7 +36,7 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 ## 值对象
 
 不可变，按值比较，创建时校验：`ItemRef`（含平台、仓库、类型、编号）、`RepoRef`、`CommitSha`、`Account`、`Reason`、`Mention`、`UndoToken`。
-平台给不出的信息用显式的 `UNKNOWN` 表示。
+需要区分「尚未获取」和「平台无法判断」的字段（如可合并状态），后者用显式的 `UNKNOWN` 表示；其余字段的 `None` 含义见 [interfaces](interfaces.md#通用约定)。
 `Checks` 负责在领域层维护 `PASSED ↔ FAILED` 终态翻转（`with_previous`），不把状态判断下沉到仓储。
 
 ## 领域策略

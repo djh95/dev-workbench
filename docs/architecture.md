@@ -38,7 +38,9 @@ workbench/
     inbox/
   cli/                   命令行
   services/
-    sync.py  review.py  inbox.py  access.py  notify.py
+    session.py  sync.py  my_prs.py  review.py  tracking.py  inbox.py
+    detail.py  diagnosis.py  handoff.py
+    access.py（M4）  notify.py（M6）
   domain/
     shared/              值对象、错误
     code/                WorkItem、PullRequest、Issue、RepoPolicy
@@ -70,7 +72,7 @@ tests/
 ```text
 ReviewQueuePage → ReviewService.queue(viewer)
   → 能力检查（M4 起按 Page.required_capability 控制）
-  → WorkItemRepository.query(ItemFilter(...), parts={FILES, CHECKS, REVIEWS})
+  → WorkItemRepository.query(ItemFilter(...), parts={FILES, CHECKS, REVIEWS, ACTIVITIES})
   → ReviewProgress.of(pr, viewer, tracking, policy, now)
   → ReviewQueueViewModel → 模板渲染
 ```
