@@ -14,6 +14,7 @@
 | [collaboration](docs/collaboration.md) | 人与 Agent 之间的沟通约定 |
 | [architecture](docs/architecture.md) | 分层、页面隔离、扩展点 |
 | [domain](docs/domain.md) | 领域对象与接口 |
+| [interfaces](docs/interfaces.md) | 模块间接口草案 |
 | [security](docs/security.md) | 安全与数据边界 |
 | [decisions](docs/decisions.md) | 关键决策与待定事项 |
 | [AGENTS.md](AGENTS.md) | 给编码代理的约束 |
