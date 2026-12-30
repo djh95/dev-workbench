@@ -28,7 +28,7 @@ M4 以后的接口在对应关口通过后再定义。
 - 接口一律同步调用。所有时间都是带时区的 UTC。
 - 跨模块传递的数据不可变，集合用 `tuple`、`frozenset`。状态变更方法返回新实例。
 - 区分三种「没有」：分块数据为 `None` 表示尚未获取；空集合表示确认没有；`UNKNOWN` 表示平台暂时无法判断。其他字段的 `None` 见字段注释。
-- 列表查询无结果时返回空序列。按标识取单个对象时，仓储返回 `None`，服务抛 `NotFound`。
+- 列表查询无结果时返回空序列。按标识取单个对象时，仓储返回 `None`，服务抛 `NotFoundError`。
 - 平台错误统一转换为 `WorkbenchError` 的子类，不向上泄露子进程或 HTTP 异常。
 - 分页游标对调用方不透明。`authored`、`search`、`updated_in_repo` 至少返回 `SUMMARY`。
 - 领域层和服务层只返回稳定代码（`Reason.code`、`status`、`error_code`），显示文案由入口层翻译。

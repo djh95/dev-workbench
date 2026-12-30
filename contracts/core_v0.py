@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum, StrEnum
-from typing import Generic, Protocol, TypeVar
+from typing import Protocol
 
 
 class Unknown(Enum):
@@ -27,22 +27,22 @@ UNKNOWN = Unknown.UNKNOWN
 class WorkbenchError(Exception): ...
 
 
-class NotFound(WorkbenchError): ...
+class NotFoundError(WorkbenchError): ...
 
 
-class InvalidInput(WorkbenchError): ...
+class InvalidInputError(WorkbenchError): ...
 
 
-class AuthExpired(WorkbenchError): ...
+class AuthExpiredError(WorkbenchError): ...
 
 
-class ForgeUnavailable(WorkbenchError): ...
+class ForgeUnavailableError(WorkbenchError): ...
 
 
-class RequestTooLarge(ForgeUnavailable): ...
+class RequestTooLargeError(ForgeUnavailableError): ...
 
 
-class RateLimited(WorkbenchError):
+class RateLimitedError(WorkbenchError):
     def __init__(self, retry_at: datetime) -> None:
         super().__init__(f"rate limited until {retry_at.isoformat()}")
         self.retry_at = retry_at
@@ -233,9 +233,7 @@ class Links:
     items: tuple[Link, ...]
 
 
-PartData = Summary | Files | Checks | Reviews | Activities | Links
-P = TypeVar("P", bound=PartData)
-T = TypeVar("T")
+type PartData = Summary | Files | Checks | Reviews | Activities | Links
 
 
 class Part(StrEnum):
@@ -248,8 +246,8 @@ class Part(StrEnum):
 
 
 @dataclass(frozen=True)
-class Fetched(Generic[P]):
-    data: P
+class Fetched[T: PartData]:
+    data: T
     fetched_at: datetime
     head_sha: str | None = None
 
@@ -462,7 +460,7 @@ class Clock(Protocol):
 
 
 @dataclass(frozen=True)
-class Batch(Generic[T]):
+class Batch[T]:
     items: tuple[T, ...]
     next_cursor: str | None  # None 表示已到末尾
     cost: int = 0
@@ -529,7 +527,7 @@ class ItemFilter:
 class WorkItemRepository(Protocol):
     def apply(self, patches: Sequence[ItemPatch]) -> None:
         """原子、幂等；逐块比较 fetched_at，旧数据不覆盖新数据。
-        新条目必须带 SUMMARY，否则抛 InvalidInput。"""
+        新条目必须带 SUMMARY，否则抛 InvalidInputError。"""
         ...
 
     def get(self, ref: ItemRef) -> WorkItem | None: ...
@@ -731,7 +729,7 @@ class TrackingService(Protocol):
         self, viewer: Viewer, ref: ItemRef, mark: ReviewMark
     ) -> UserTracking: ...
     def restore(self, viewer: Viewer, previous: UserTracking) -> None:
-        """previous.owner_id 与 viewer 不符时抛 InvalidInput。"""
+        """previous.owner_id 与 viewer 不符时抛 InvalidInputError。"""
         ...
 
 
