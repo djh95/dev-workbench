@@ -1,0 +1,93 @@
+[project]
+name = "dev-workbench"
+version = "0.1.0"
+description = "本机运行的开源研发工作台"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "jinja2",
+    "python-multipart",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "import-linter",
+    "mypy",
+    "pytest",
+    "ruff",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dev_workbench"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "scripts", "contracts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "C4", "DTZ", "S", "BLE", "C90"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "src"
+files = ["src", "contracts", "scripts", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "scripts"]
+
+[tool.importlinter]
+root_packages = ["dev_workbench"]
+
+[[tool.importlinter.contracts]]
+name = "领域层不依赖其他层"
+type = "forbidden"
+source_modules = ["dev_workbench.domain"]
+forbidden_modules = [
+    "dev_workbench.pages",
+    "dev_workbench.cli",
+    "dev_workbench.services",
+    "dev_workbench.infra",
+    "dev_workbench.app",
+]
+
+[[tool.importlinter.contracts]]
+name = "应用层不依赖入口层和基础设施层"
+type = "forbidden"
+source_modules = ["dev_workbench.services"]
+forbidden_modules = [
+    "dev_workbench.pages",
+    "dev_workbench.cli",
+    "dev_workbench.infra",
+    "dev_workbench.app",
+]
+
+[[tool.importlinter.contracts]]
+name = "基础设施层不依赖入口层和应用层"
+type = "forbidden"
+source_modules = ["dev_workbench.infra"]
+forbidden_modules = [
+    "dev_workbench.pages",
+    "dev_workbench.cli",
+    "dev_workbench.services",
+    "dev_workbench.app",
+]
+
+[[tool.importlinter.contracts]]
+name = "入口层不直接依赖领域层和基础设施层"
+type = "forbidden"
+source_modules = ["dev_workbench.pages", "dev_workbench.cli"]
+forbidden_modules = ["dev_workbench.domain", "dev_workbench.infra"]
