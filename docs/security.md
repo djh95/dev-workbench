@@ -14,8 +14,8 @@
 ## 本地网页
 
 - 只监听 `127.0.0.1`，校验 `Host` 头以防 DNS 重绑定。
-- 打开页面时使用一次性登录码，兑换为 `HttpOnly`、`SameSite=Strict` 的会话 Cookie 后跳转到干净地址。
-- 改状态的请求用 POST，校验 `Origin` 和 CSRF 令牌。
+- 打开页面时使用一次性登录码，兑换为 `HttpOnly`、`SameSite=Strict` 的会话 Cookie 后跳转到干净地址。会话签名密钥以 `0600` 权限持久化在数据目录，支持重启后保留；Cookie 失效或未登录时返回提示页引导执行 `dev-workbench open`。
+- 改状态的请求用 POST，校验 `Origin` 和 CSRF 令牌（前端脚本通过页面 `<meta>` 读取令牌并附在请求头中）。
 - 外部内容默认按纯文本转义，链接只允许 `https`。CSP 只允许本站资源。
 
 ## 本地文件与命令

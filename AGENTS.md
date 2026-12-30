@@ -2,7 +2,7 @@
 
 ## 读什么
 
-每次任务只读本文件、`docs/architecture.md`、`docs/domain.md`、`docs/security.md` 和相关的 `docs/specs/*.md`。
+每次任务只读本文件、`docs/architecture.md`、`docs/domain.md`、`docs/interfaces.md`、`docs/security.md` 和相关的 `docs/specs/*.md`。
 在 Issue 和 PR 中协作时遵守 `docs/collaboration.md`，开始前先登记并全程署名。
 标为「草案」的规格，开工前先和用户确认。
 
