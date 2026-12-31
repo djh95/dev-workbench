@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+from dev_workbench.domain.blocker import Blocker, default_blocker_rules
 from dev_workbench.domain.repo_policy import RepoPolicy
 from dev_workbench.domain.shared.enums import ItemKind
 from dev_workbench.domain.shared.parts import Checks, Files, Reviews
@@ -73,6 +74,15 @@ class PullRequest(WorkItem):
                     policy,
                 )
         return found
+
+    def blockers(self, viewer: Viewer, policy: RepoPolicy, now: datetime) -> tuple[Blocker, ...]:
+        """按规格表顺序返回当前阻塞原因。"""
+        found = [
+            blocker
+            for rule in default_blocker_rules()
+            if (blocker := rule.evaluate(self, viewer, policy, now)) is not None
+        ]
+        return tuple(found)
 
 
 def _later_text_mention(
