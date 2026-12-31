@@ -81,4 +81,6 @@ def _has_prefix(title: str, prefix: str) -> bool:
     if title == prefix or title.startswith(f"{prefix}:") or title.startswith(f"{prefix} "):
         return True
     bracketed = f"[{prefix}]"
-    return title == bracketed or title.startswith(f"{bracketed} ") or title.startswith(bracketed)
+    if title == bracketed:
+        return True
+    return title.startswith(bracketed) and title[len(bracketed) : len(bracketed) + 1].isspace()

@@ -66,6 +66,8 @@ def test_label_mapping(labels: tuple[str, ...], expected: IssueType) -> None:
         ("[Feature] dark mode", IssueType.FEATURE),
         ("tracking: 1.0", IssueType.TRACKING),
         ("[epic] 1.0", IssueType.TRACKING),
+        ("[bug]", IssueType.BUG),
+        ("[bugfix] crash on start", IssueType.OTHER),
         ("please look at this", IssueType.OTHER),
     ],
 )

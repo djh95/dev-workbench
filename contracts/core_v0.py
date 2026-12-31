@@ -18,6 +18,7 @@ from typing import Protocol
 from dev_workbench.domain import (
     Batch,
     ForgeGateway,
+    Issue,  # noqa: F401  # C1 落地后草案改为从正式代码导入
     PullRequest,
     RepoPolicy,
     RepositoryCatalog,
