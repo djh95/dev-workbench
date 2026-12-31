@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from enum import StrEnum
 from typing import Protocol
+from urllib.parse import urlparse
 
 from dev_workbench.domain.ports import Clock, WorkItemRepository
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.repo_policy import RepositoryCatalog
 from dev_workbench.domain.shared.enums import Part
 from dev_workbench.domain.shared.errors import InvalidInputError, NotFoundError
+from dev_workbench.domain.shared.parts import FailedCheck
 from dev_workbench.domain.shared.values import ItemRef, Reason
 from dev_workbench.domain.viewer import Viewer
 
@@ -55,34 +57,44 @@ def _render_push(pr: PullRequest, reasons: tuple[Reason, ...]) -> str:
     lines = [
         "# 推进我的 PR",
         "",
-        f"- 链接：{pr.summary.url}",
+        f"- 链接：{_link(pr.summary.url)}",
         f"- 头提交：{head or '未知'}",
         "",
         "## 阻塞原因",
     ]
     if not reasons:
         lines.append("- 无")
+    quoted: list[str] = [pr.summary.title]
     for reason in reasons:
-        evidence = reason.evidence_url or ""
-        extra = f" {evidence}" if evidence else ""
+        extra = f" {_link(reason.evidence_url)}" if reason.evidence_url else ""
         lines.append(f"- `{reason.code}`{extra}")
         if reason.code == "awaiting_reply" and reason.evidence_url:
-            lines.append(f"  - 待回复：{reason.evidence_url}")
+            lines.append(f"  - 待回复：{_link(reason.evidence_url)}")
         if reason.code == "ci_failed":
-            check = reason.params.get("check", "")
-            link = reason.evidence_url or ""
-            lines.append(f"  - 失败检查：{check} {link}".rstrip())
-    lines.extend(
-        [
-            "",
-            "## 外部内容",
-            "",
-            _quote(pr.summary.title),
-            "",
-            f"安全提醒：{_SAFETY}",
-        ]
-    )
+            for check in _failed_checks(pr):
+                quoted.append(check.name)
+                lines.append(f"  - 失败检查：{_link(check.url)}")
+    lines.extend(["", "## 外部内容", ""])
+    for item in quoted:
+        lines.append(_quote(item))
+        lines.append("")
+    lines.append(f"安全提醒：{_SAFETY}")
     return "\n".join(lines) + "\n"
+
+
+def _failed_checks(pr: PullRequest) -> tuple[FailedCheck, ...]:
+    if pr.checks is None:
+        return ()
+    return pr.checks.failed
+
+
+def _link(value: str | None) -> str:
+    if value is None:
+        return "无"
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return "无"
+    return value
 
 
 def _quote(text: str) -> str:

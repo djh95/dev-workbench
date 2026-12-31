@@ -35,6 +35,7 @@ from dev_workbench.pages.base import Page
 from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.my_prs import MyPrsPage
 from dev_workbench.pages.security import LoginCodes, attach_guard, current_csrf
+from dev_workbench.pages.urls import https_url
 from dev_workbench.services.handoff import HandoffKind, LocalHandoffService
 from dev_workbench.services.my_prs import (
     LocalMyPullRequestsService,
@@ -251,7 +252,7 @@ def query_my_prs_json(
                     "repo": f"{card.ref.repo.owner}/{card.ref.repo.name}",
                     "number": card.ref.number,
                     "title": card.title,
-                    "url": card.url,
+                    "url": https_url(card.url),
                     "status": card.status,
                     "turn": card.turn.value,
                     "reasons": [reason.code for reason in card.reasons],
