@@ -7,16 +7,39 @@
 
 from __future__ import annotations
 
-import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from enum import Enum, StrEnum
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Protocol
 
-_SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._-]*$")
+from dev_workbench.domain.shared import (
+    UNKNOWN,
+    Account,
+    ActivityKind,
+    CheckState,
+    CommitSha,
+    InvalidInputError,
+    IssueType,
+    ItemKind,
+    ItemRef,
+    ItemState,
+    LinkKind,
+    Mention,
+    Mergeable,
+    Part,
+    Reason,
+    RepoRef,
+    ReviewKind,
+    ReviewMark,
+    ReviewStatus,
+    ScopeName,
+    Turn,
+    UndoToken,
+    Unknown,
+)
 
 
 def _freeze_map[K, V](value: Mapping[K, V]) -> Mapping[K, V]:
@@ -37,204 +60,7 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
     return _require_utc(value, label)
 
 
-_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
-
-
-class Unknown(Enum):
-    UNKNOWN = "unknown"
-
-
-UNKNOWN = Unknown.UNKNOWN
-
-
-# ---------- 错误 ----------
-
-
-class WorkbenchError(Exception): ...
-
-
-class NotFoundError(WorkbenchError): ...
-
-
-class InvalidInputError(WorkbenchError): ...
-
-
-class AuthExpiredError(WorkbenchError): ...
-
-
-class ForgeUnavailableError(WorkbenchError): ...
-
-
-class RequestTooLargeError(ForgeUnavailableError): ...
-
-
-class CursorExpiredError(WorkbenchError):
-    """分页游标过期或失效，同步器应清除断点并重启本轮。"""
-
-
-class RateLimitedError(WorkbenchError):
-    def __init__(self, retry_at: datetime) -> None:
-        retry_at = _require_utc(retry_at, "retry_at")
-        super().__init__(f"rate limited until {retry_at.isoformat()}")
-        self.retry_at = retry_at
-
-
-# ---------- 值对象 ----------
-
-
-class ItemKind(StrEnum):
-    PULL_REQUEST = "pull_request"
-    ISSUE = "issue"
-
-
-@dataclass(frozen=True)
-class CommitSha:
-    """经校验的提交号，供传参给子进程和状态比较使用。"""
-
-    value: str
-
-    def __post_init__(self) -> None:
-        normalized = self.value.lower()
-        if not _COMMIT_SHA_RE.fullmatch(normalized):
-            raise InvalidInputError(f"invalid commit sha: {self.value!r}")
-        if normalized != self.value:
-            object.__setattr__(self, "value", normalized)
-
-
-@dataclass(frozen=True)
-class RepoRef:
-    forge: str
-    owner: str
-    name: str
-
-    def __post_init__(self) -> None:
-        for label, part in (
-            ("forge", self.forge),
-            ("owner", self.owner),
-            ("name", self.name),
-        ):
-            if not _SAFE_SEGMENT_RE.fullmatch(part) or part in {".", ".."}:
-                raise InvalidInputError(f"invalid repo {label}: {part!r}")
-
-
-@dataclass(frozen=True)
-class ItemRef:
-    """包含 kind 以兼容 PR/MR 与 Issue 编号独立的平台（如 GitLab）。"""
-
-    repo: RepoRef
-    kind: ItemKind
-    number: int
-
-    def __post_init__(self) -> None:
-        if isinstance(self.number, bool) or not isinstance(self.number, int) or self.number <= 0:
-            raise InvalidInputError(f"invalid item number: {self.number}")
-
-
-@dataclass(frozen=True)
-class Account:
-    """按平台和稳定 ID 判等，改名不影响。"""
-
-    forge: str
-    id: str
-    login: str = field(compare=False)
-    is_bot: bool = field(default=False, compare=False)
-
-    def __post_init__(self) -> None:
-        for label, part in (("forge", self.forge), ("id", self.id), ("login", self.login)):
-            if (
-                not part
-                or part.startswith("-")
-                or part.strip() != part
-                or any(ch.isspace() or ch == "/" for ch in part)
-            ):
-                raise InvalidInputError(f"invalid account {label}: {part!r}")
-
-
-class ItemState(StrEnum):
-    OPEN = "open"
-    CLOSED = "closed"
-    MERGED = "merged"
-
-
-class Mergeable(StrEnum):
-    CLEAN = "clean"  # 满足平台合并条件
-    CONFLICT = "conflict"
-    BEHIND = "behind"
-    BLOCKED = "blocked"  # 无冲突，但合并条件未满足
-
-
-class CheckState(StrEnum):
-    NONE = "none"
-    PENDING = "pending"
-    PASSED = "passed"
-    FAILED = "failed"
-
-
-class ReviewKind(StrEnum):
-    APPROVED = "approved"
-    CHANGES_REQUESTED = "changes_requested"
-    COMMENTED = "commented"
-    DISMISSED = "dismissed"
-
-
-class ActivityKind(StrEnum):
-    COMMENT = "comment"
-    REVIEW = "review"
-    PUSH = "push"
-    ASSIGNED = "assigned"
-    REVIEW_REQUESTED = "review_requested"
-    STATE_CHANGED = "state_changed"
-
-
-class LinkKind(StrEnum):
-    FIXES = "fixes"
-    REFERENCES = "references"
-    DUPLICATES = "duplicates"
-
-
-class Turn(StrEnum):
-    ME = "me"
-    AUTHOR = "author"
-    REVIEWER = "reviewer"
-    MAINTAINER = "maintainer"
-    NOBODY = "nobody"
-
-
-class ReviewMark(StrEnum):
-    PARTIAL = "partial"
-    WAITING_AUTHOR = "waiting_author"
-    DONE = "done"
-
-
-class ReviewStatus(StrEnum):
-    CLOSED = "closed"
-    IGNORED = "ignored"
-    UNREVIEWED = "unreviewed"
-    NEEDS_REREVIEW = "needs_rereview"
-    NEW_REPLY = "new_reply"
-    APPROVED = "approved"
-    WAITING_AUTHOR = "waiting_author"
-    DONE = "done"
-    PARTIAL = "partial"
-
-
-@dataclass(frozen=True)
-class Mention:
-    """一次 @ 我的证据（可能来自正文、评论、评审或线程回复）。"""
-
-    at: datetime
-    url: str | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "at", _require_utc(self.at, "mention.at"))
-
-
-@dataclass(frozen=True)
-class UndoToken:
-    """服务端颁发的短期撤销令牌，供无状态 HTTP 请求撤销操作。"""
-
-    value: str
-
+# F8 已落地：错误、枚举与值对象。分块数据仍为草案。
 
 # ---------- 分块数据（ForgeGateway 与仓储之间传递） ----------
 
@@ -397,15 +223,6 @@ class Links:
 type PartData = Summary | Files | Checks | Reviews | Activities | Links
 
 
-class Part(StrEnum):
-    SUMMARY = "summary"
-    FILES = "files"
-    CHECKS = "checks"
-    REVIEWS = "reviews"
-    ACTIVITIES = "activities"
-    LINKS = "links"
-
-
 @dataclass(frozen=True)
 class Fetched[T: PartData]:
     data: T
@@ -500,22 +317,6 @@ class RepositoryCatalog(Protocol):
     def policy(self, repo: RepoRef) -> RepoPolicy: ...
 
 
-def _no_params() -> Mapping[str, str | int]:
-    return MappingProxyType({})
-
-
-@dataclass(frozen=True)
-class Reason:
-    code: str  # 稳定标识，如 "conflict"、"mentioned"
-    params: Mapping[str, str | int] = field(
-        default_factory=_no_params
-    )  # 数值交给入口层按语言格式化
-    evidence_url: str | None = None  # 平台未提供依据链接时为 None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "params", _freeze_map(self.params))
-
-
 @dataclass(frozen=True)
 class Blocker:
     reason: Reason
@@ -548,14 +349,6 @@ class WorkItem(ABC):
 
     def last_human_activity(self, policy: RepoPolicy) -> Activity | None:
         raise NotImplementedError
-
-
-class IssueType(StrEnum):
-    BUG = "bug"
-    DESIGN = "design"
-    FEATURE = "feature"
-    TRACKING = "tracking"
-    OTHER = "other"
 
 
 @dataclass(frozen=True)
@@ -810,18 +603,6 @@ class SearchQuery:
         object.__setattr__(
             self, "updated_since", _optional_utc(self.updated_since, "search.updated_since")
         )
-
-
-class ScopeName(StrEnum):
-    """同步范围的稳定标识，用于过滤、状态、诊断和命令行输出。"""
-
-    AUTHORED = "authored"  # 我创建的
-    INVOLVING_ME = "involving_me"  # 涉及我的
-    REFERENCES = "references"  # 引用
-    PATH_SCAN = "path_scan"  # 路径扫描
-    KEYWORDS = "keywords"  # 关注动态
-    DETAIL_REFRESH = "detail_refresh"  # 详情刷新
-    COMMUNITY = "community"  # 社区范围（M5）
 
 
 @dataclass(frozen=True)
