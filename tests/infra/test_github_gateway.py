@@ -1,10 +1,11 @@
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
 from dev_workbench.domain.ports import SearchQuery
-from dev_workbench.domain.shared.enums import ItemKind, ItemState
+from dev_workbench.domain.shared.enums import CheckState, ItemKind, ItemState, Mergeable, Part
 from dev_workbench.domain.shared.errors import (
     AuthExpiredError,
     CursorExpiredError,
@@ -275,3 +276,59 @@ def test_fetch_separates_gone_and_inaccessible() -> None:
     assert [patch.ref.number for patch in result.patches] == [1]
     assert result.gone == (gone,)
     assert result.inaccessible == (missing,)
+
+
+def _pr_row() -> dict[str, object]:
+    return {
+        "number": 1,
+        "title": "hello",
+        "body": "",
+        "html_url": "https://example.com/1",
+        "state": "open",
+        "created_at": "2026-12-31T06:00:00Z",
+        "updated_at": "2026-12-31T06:00:00Z",
+        "user": {"login": "me", "id": 1, "type": "User"},
+        "draft": False,
+        "head": {"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    }
+
+
+def test_fetch_returns_only_requested_parts() -> None:
+    detail = Path(__file__).with_name("fixtures").joinpath("github_pr_detail.json").read_text()
+    gateway, scripted = _gateway([_ok(_pr_row()), GhResult(status=200, headers={}, body=detail)])
+    result = gateway.fetch(
+        (ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),),
+        frozenset({Part.FILES, Part.CHECKS}),
+    )
+    patch = result.patches[0]
+    assert patch.summary is not None
+    assert patch.files is not None
+    assert patch.files.data.complete is False
+    assert patch.files.data.total_count == 3
+    assert [item.path for item in patch.files.data.files] == ["src/a.py", "src/b.py"]
+    assert patch.checks is not None
+    assert patch.checks.data.state == CheckState.FAILED
+    assert patch.checks.data.mergeable == Mergeable.CONFLICT
+    assert patch.checks.data.failed[0].name == "check"
+    assert patch.reviews is None
+    assert patch.activities is None
+    assert result.cost == 3
+    assert scripted.calls[1][0][3] == "POST"
+
+
+def test_fetch_maps_reviews_and_incomplete_activities() -> None:
+    detail = Path(__file__).with_name("fixtures").joinpath("github_pr_detail.json").read_text()
+    gateway, _ = _gateway([_ok(_pr_row()), GhResult(status=200, headers={}, body=detail)])
+    result = gateway.fetch(
+        (ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),),
+        frozenset({Part.REVIEWS, Part.ACTIVITIES}),
+    )
+    patch = result.patches[0]
+    assert patch.files is None
+    assert patch.reviews is not None
+    assert patch.reviews.data.reviews[0].author is not None
+    assert patch.reviews.data.requested[0].login == "reviewer"
+    assert patch.reviews.data.threads[0].resolved is False
+    assert patch.activities is not None
+    assert patch.activities.data.complete is False
+    assert patch.activities.data.items[0].body == "ping"
