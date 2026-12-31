@@ -24,7 +24,7 @@
 | 需人工查看 | `manual_check` | 以上都不匹配 | 我 | 打开查看 |
 
 - 可合并状态未知时显示「检查中」（与「等检查」同级），既不当作无冲突，也不当作可合入。
-- `checks`、`reviews` 或 `activities` 任一为 `None` 时，不得给出 `mergeable`、`waiting_review`、`conflict`、`ci_failed` 或 `awaiting_reply` 这类确定结论。此时主状态为 `syncing`，轮到「无」，并提示缺失的块。
+- `checks`、`reviews` 或 `activities` 任一为 `None` 时，不得给出 `mergeable`、`waiting_review`、`conflict`、`ci_failed` 或 `awaiting_reply` 这类确定结论，并提示缺失的块。非草稿时主状态为 `syncing`，轮到「无」。草稿且缺块时主状态为 `draft`，并保留 `syncing`。
 - 草稿 PR 默认进入「我的 PR」和收件箱，但在「轮到我」分组内排在非草稿 PR 之后，不压过正式 PR。
 - 可手动隐藏任意 PR（含草稿），并从「已隐藏」列表中恢复；在草稿状态下隐藏的 PR 转为非草稿时自动解除隐藏。
 - 先按平台给出的账号类型识别机器人，再用名单补充。
