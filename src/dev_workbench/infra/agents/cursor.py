@@ -94,6 +94,10 @@ class CursorLocalAgent:
         if entry == EDITOR.id:
             binary = self._require_editor()
             self.launch(Launch(args=(binary, "--reuse-window", "--", cwd), cwd=cwd))
+            return
+        if entry == CLI.id:
+            raise InvalidInputError("cursor cli cannot focus a running session")
+        raise InvalidInputError(f"unknown entry: {entry}")
 
     def _create_cli_chat(self, cwd: str) -> str:
         binary = self._require_cli()
@@ -126,7 +130,7 @@ class CursorLocalAgent:
         return None
 
     def _cli_bin(self) -> str | None:
-        return self.which("cursor-agent") or self.which("agent")
+        return self.which("cursor-agent")
 
     def _require_editor(self) -> str:
         return _require_bin(self._editor_bin(), "cursor editor is not installed")

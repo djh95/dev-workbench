@@ -95,3 +95,37 @@ def test_missing_work_dir_is_rejected(tmp_path: Path) -> None:
     agent, _ = _agent(tmp_path, editor=True, cli=True)
     with pytest.raises(InvalidInputError, match="work_dir"):
         agent.create("cursor-cli", str(tmp_path / "missing"), "n", "p")
+
+
+def test_generic_agent_command_is_not_cursor_cli(tmp_path: Path) -> None:
+    def which(name: str) -> str | None:
+        if name == "agent":
+            return "/bin/agent"
+        return None
+
+    agent = CursorLocalAgent(
+        chats_root=tmp_path / "chats",
+        launch=lambda spec: "chat-1\n" if spec.wait else _Handle(),
+        which=which,
+        editor_app=tmp_path / "missing.app",
+    )
+    assert agent.installed_entries() == ()
+
+
+def test_running_cli_focus_fails_explicitly(tmp_path: Path) -> None:
+    work = tmp_path / "repo"
+    work.mkdir()
+    agent, _ = _agent(tmp_path, editor=False, cli=True)
+    session_id = agent.create("cursor-cli", str(work), "octo/demo#1", "hello")
+    assert agent.is_running("cursor-cli", session_id) is True
+    with pytest.raises(InvalidInputError, match="cannot focus"):
+        agent.focus("cursor-cli", session_id, str(work))
+
+
+def test_running_editor_focus_reuses_window(tmp_path: Path) -> None:
+    work = tmp_path / "repo"
+    work.mkdir()
+    agent, launched = _agent(tmp_path, editor=True, cli=False)
+    session_id = agent.create("cursor-editor", str(work), "octo/demo#1", "hello")
+    agent.focus("cursor-editor", session_id, str(work))
+    assert launched[-1].args == ("/bin/cursor", "--reuse-window", "--", str(work))
