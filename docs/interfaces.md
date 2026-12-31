@@ -22,8 +22,8 @@ M4 以后的接口在对应关口通过后再定义。
 | `SyncScope`、`ScopeBatch`、`SyncService` | A5 | A5、A10、B4、B8、C13 | 同步调度、页面、命令行 |
 | `HandoffService` | A8 | A8、B10 | 页面、命令行 |
 | `UsageLog`（含空实现） | A9 | A9 已落地；A7 接入 | 入口层、同步 |
-| `UserTracking`、`UndoToken`、`TrackingRepository`、`ReviewProgress` | B1 | B1 已落地领域对象与内存假实现；B2、B5 | 服务、页面、命令行 |
-| `TrackingService`、`ReviewRow`、`ReviewService`（协议与假实现） | B12 | B12 已落地协议与内存假实现；B2、B7 | 服务、页面、命令行 |
+| `UserTracking`、`UndoToken`、`TrackingRepository`、`ReviewProgress` | B1 | B1 已落地领域对象与内存假实现；B2 SQLite 仓储 | 服务、页面、命令行 |
+| `TrackingService`、`ReviewRow`、`ReviewService`（协议与假实现） | B12 | B12 已落地协议与内存假实现；B2 SQLite 服务与撤销令牌；B7 | 服务、页面、命令行 |
 | `RelevanceSignal`、`RelevanceContext` | C3 | C3 | 收件箱、诊断 |
 | `InboxSource`、`InboxService` | C5 | C5 | 收件箱、命令行 |
 | `DetailService` | C7 | C7 | 详情页 |
@@ -41,6 +41,7 @@ M4 以后的接口在对应关口通过后再定义。
 - 分页游标对调用方不透明。`authored`、`search`、`updated_in_repo` 至少返回 `SUMMARY`。
 - 领域层和服务层只返回稳定代码（`Reason.code`、`status`、`error_code`），显示文案由入口层翻译。
 - 写入接口必须幂等。`WorkItemRepository.forget` 只清缓存与索引，绝不删除 `UserTracking` 等个人数据。
+- `TrackingService.undo` 的服务端令牌有效期 15 分钟。过期、不存在或归属不符时失败，且不消耗他人令牌；同一令牌在有效期内由原归属者重复撤销视为成功。
 - 文件和检查块跟随头提交。头提交变化后旧块保留，且不覆盖与新头提交对应的块，读取时按尚未获取处理；`find_open_by_files` 不使用落后头提交的文件索引。其余块按 `fetched_at` 合并。同一头提交下的检查、评审、活动刷新条件见 [sync](specs/sync.md)。过期判断只用已存的平台 `updated_at` 与块上的 UTC `fetched_at`；本机时钟回拨时允许多重取，不得漏取。`ItemFilter.stale_parts` 与 `stale_before` 一起筛过期块，`outdated_parts` 筛摘要已更新但块未重取的条目。
 - `Checks.with_previous` 由应用层（`SyncService`）在 `apply` 前读取已有 `Checks` 并调用，仓储层不做业务判断。`inbox_dismissed_while_draft` 的自动解除在读取时由 `is_visible` 判定，不依赖同步时的额外处理。
 - `ItemRef` 包含 `kind`，兼容 PR/MR 与 Issue 编号独立的代码平台。
