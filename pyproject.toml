@@ -8,6 +8,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi",
     "jinja2",
+    "pathspec>=1.1.1",
     "platformdirs",
     "python-multipart",
     "uvicorn",

@@ -1,0 +1,8 @@
+dev-workbench
+Copyright 2026 Jiahui Deng
+
+This product includes unmodified third-party software:
+
+pathspec
+  https://github.com/cpburnz/python-pathspec
+  License: Mozilla Public License 2.0

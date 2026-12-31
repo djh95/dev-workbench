@@ -135,6 +135,7 @@ source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "jinja2" },
+    { name = "pathspec" },
     { name = "platformdirs" },
     { name = "python-multipart" },
     { name = "uvicorn" },
@@ -153,6 +154,7 @@ dev = [
 requires-dist = [
     { name = "fastapi" },
     { name = "jinja2" },
+    { name = "pathspec", specifier = ">=1.1.1" },
     { name = "platformdirs" },
     { name = "python-multipart" },
     { name = "uvicorn" },

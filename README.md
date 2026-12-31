@@ -46,4 +46,4 @@
 
 ## 许可证
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE)。未修改引入的第三方依赖及其许可说明见 [NOTICE](NOTICE)。

@@ -15,13 +15,18 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Protocol
 
-from dev_workbench.domain import PullRequest, WorkItem
+from dev_workbench.domain import (
+    PullRequest,
+    RepoPolicy,
+    RepositoryCatalog,
+    Viewer,
+    WorkItem,
+)
 from dev_workbench.domain.shared import (
     Account,
     ChangedFile,
     CheckState,
     CommitSha,
-    Files,
     InvalidInputError,
     IssueType,
     ItemKind,
@@ -60,77 +65,9 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 
 
 # F8 已落地：错误、枚举与值对象。F9 已落地：分块数据。F2 已落地：WorkItem、PullRequest。
+# F3 已落地：Viewer、RepoPolicy、RepositoryCatalog、Blocker、BlockerRule。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
-
-
-def _no_paths() -> Mapping[RepoRef, tuple[str, ...]]:
-    return MappingProxyType({})
-
-
-@dataclass(frozen=True)
-class Viewer:
-    """本机使用者的跨仓库视角。owner_id 是个人数据的归属键。"""
-
-    owner_id: str
-    me: Account
-    aliases: tuple[Account, ...] = ()
-    watched_paths: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=_no_paths)
-    keywords: Mapping[RepoRef, tuple[str, ...]] = field(default_factory=_no_paths)
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "watched_paths", _freeze_map(self.watched_paths))
-        object.__setattr__(self, "keywords", _freeze_map(self.keywords))
-
-    @property
-    def all_accounts(self) -> frozenset[Account]:
-        return frozenset((self.me, *self.aliases))
-
-    def owns(self, account: Account | None) -> bool:
-        raise NotImplementedError
-
-    def matched_paths(self, repo: RepoRef, files: Files) -> tuple[ChangedFile, ...]:
-        raise NotImplementedError
-
-
-def _no_issue_types() -> Mapping[str, IssueType]:
-    return MappingProxyType({})
-
-
-@dataclass(frozen=True)
-class RepoPolicy:
-    ci_trigger_command: str | None = None  # 例如 "/ci run"（头提交后的人类评论）
-    ci_prompt_pattern: str | None = None  # 可选：机器人提示需要触发 CI 的匹配文本
-    require_up_to_date: bool = False
-    maintainer_labels: frozenset[str] = frozenset()  # 命中表示等待维护者处理
-    bot_logins: frozenset[str] = frozenset()
-    stale_review_after: timedelta = timedelta(days=5)
-    large_change_files: int = 50  # 超过该文件数在检视队列单独折叠
-    ignored_paths: tuple[str, ...] = ()  # 不参与「改同一文件」判断
-    issue_types: Mapping[str, IssueType] = field(default_factory=_no_issue_types)
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "issue_types", _freeze_map(self.issue_types))
-
-    def is_bot(self, account: Account | None) -> bool:
-        raise NotImplementedError
-
-
-class RepositoryCatalog(Protocol):
-    """由配置构建。未配置的仓库返回默认 RepoPolicy。"""
-
-    def repos(self) -> Sequence[RepoRef]: ...
-    def policy(self, repo: RepoRef) -> RepoPolicy: ...
-
-
-@dataclass(frozen=True)
-class Blocker:
-    reason: Reason
-    turn: Turn
-    since: datetime  # 该原因依据事件的时间，取法见 my-prs 规格的「停留天数」
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "since", _require_utc(self.since, "blocker.since"))
 
 
 @dataclass(frozen=True)
@@ -141,12 +78,6 @@ class Issue(WorkItem):
 
     def classify(self, policy: RepoPolicy) -> IssueType:
         raise NotImplementedError
-
-
-class BlockerRule(Protocol):
-    def evaluate(
-        self, pr: PullRequest, viewer: Viewer, policy: RepoPolicy, now: datetime
-    ) -> Blocker | None: ...
 
 
 @dataclass(frozen=True)

@@ -24,10 +24,12 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 
 | 对象 | 状态 | 行为示例 |
 |---|---|---|
-| `WorkItem`（抽象） | `ItemRef`、摘要、活动、链接 | 活动挂在实体上；`involves(viewer)`、`last_mention(viewer, policy)`、`last_human_activity(policy)` 留给 F3 |
+| `WorkItem`（抽象） | `ItemRef`、摘要、活动、链接 | 活动挂在实体上；`involves(viewer)`、`last_mention(viewer, policy)`、`last_human_activity(policy)` |
 | `PullRequest` | 文件、检查、评审 | 各块为 `None` 表示尚未获取；`blockers`、`reviews_by` 留给后续任务 |
 | `Issue` | 类型、标签 | `classify(policy)` |
-| `Viewer` | 归属键、主账号、别名账号、关注路径、关键词 | `owns(account)`、`matched_paths(repo, files)` |
+| `Viewer` | 归属键、主账号、别名账号、关注路径、关键词 | `owns(account)`、`matched_paths(repo, files)`；路径按目录前缀或 glob 命中 |
+| `RepoPolicy` | 仓库规则、机器人名单 | `is_bot(account)`：先看平台标记，再用名单补充 |
+| `Blocker` | 原因、轮到谁、依据时间 | 具体规则由 `BlockerRule` 实现 |
 | `User`（M4 引入） | 本机身份、角色与偏好 | `can(capability, repo)` |
 | `UserTracking` | 已读、延后、收件箱/检视各自忽略、关注、手动入队、检视标记 | `mark_seen()`、`snooze_until()`、`dismiss_inbox()`、`dismiss_review()`、`is_visible(item, viewer, policy, now)` |
 | `AgentSession` | 条目、入口、会话 ID、名字、工作目录、是否当前 | `bind(entry, session_id)`、`archive()`、`restore_as_current()` |
