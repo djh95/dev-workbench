@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
 
+from dev_workbench.domain.agent_session import AgentSession, require_session_text
 from dev_workbench.domain.ports import ItemFilter, SyncState, SyncStatus
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.shared.enums import (
@@ -301,6 +302,49 @@ class MemorySyncStateRepository:
         return tuple(
             status for (owner, _scope), status in self._statuses.items() if owner == owner_id
         )
+
+
+_SessionKey = tuple[str, ItemRef, str, str]
+
+
+@dataclass
+class MemoryAgentSessionRepository:
+    """内存会话绑定与前缀 prompt。"""
+
+    _sessions: dict[_SessionKey, AgentSession] = field(default_factory=dict)
+    _prompts: dict[tuple[str, RepoRef], str] = field(default_factory=dict)
+
+    def current(self, owner_id: str, ref: ItemRef) -> AgentSession | None:
+        for session in self.history(owner_id, ref):
+            if session.is_current:
+                return session
+        return None
+
+    def history(self, owner_id: str, ref: ItemRef) -> Sequence[AgentSession]:
+        found = [
+            session
+            for session in self._sessions.values()
+            if session.owner_id == owner_id and session.ref == ref
+        ]
+        found.sort(key=lambda session: session.last_opened_at, reverse=True)
+        return tuple(found)
+
+    def save(self, session: AgentSession) -> None:
+        if session.is_current:
+            for key, stored in list(self._sessions.items()):
+                if stored.owner_id == session.owner_id and stored.ref == session.ref:
+                    self._sessions[key] = stored.archive()
+        key = (session.owner_id, session.ref, session.entry, session.session_id)
+        self._sessions[key] = session
+
+    def prefix_prompt(self, owner_id: str, repo: RepoRef) -> str:
+        return self._prompts.get((owner_id, repo), "")
+
+    def save_prefix_prompt(self, owner_id: str, repo: RepoRef, prompt: str) -> None:
+        if not isinstance(prompt, str):
+            raise InvalidInputError("prefix prompt must be a string")
+        require_session_text(owner_id, "prompt.owner_id")
+        self._prompts[(owner_id, repo)] = prompt
 
 
 def _matches_identity(

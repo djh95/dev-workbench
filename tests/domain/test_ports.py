@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from dev_workbench.domain import (
+    AgentSessionRepository,
     Batch,
     Clock,
     FetchResult,
@@ -27,6 +28,7 @@ def test_f4_ports_are_importable() -> None:
     assert ForgeGateway.__name__ == "ForgeGateway"
     assert WorkItemRepository.__name__ == "WorkItemRepository"
     assert SyncStateRepository.__name__ == "SyncStateRepository"
+    assert AgentSessionRepository.__name__ == "AgentSessionRepository"
     assert Involvement.MENTIONED.value == "mentioned"
 
 

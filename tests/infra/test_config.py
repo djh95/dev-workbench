@@ -58,6 +58,36 @@ enabled = true
     assert loaded.keywords_enabled is True
     assert loaded.keywords == ("workbench",)
     assert loaded.backup_enabled is True
+    assert loaded.default_entry == ""
+    assert loaded.repositories[0].local_dir == ""
+    assert loaded.repositories[0].agent_entry == ""
+
+
+def test_session_keys_are_loaded(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text(
+        """
+[[repositories]]
+full_name = "owner/repo"
+local_dir = "/work/demo"
+agent_entry = "cursor-cli"
+
+[agents]
+default_entry = "cursor-editor"
+""",
+        encoding="utf-8",
+    )
+    loaded = load_local_config(path)
+    assert loaded.default_entry == "cursor-editor"
+    assert loaded.repositories[0].local_dir == "/work/demo"
+    assert loaded.repositories[0].agent_entry == "cursor-cli"
+
+
+def test_unknown_session_key_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("[agents]\nextra = 'x'\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="unknown key in agents: extra"):
+        load_local_config(path)
 
 
 def test_broken_toml_has_clear_error(tmp_path: Path) -> None:
