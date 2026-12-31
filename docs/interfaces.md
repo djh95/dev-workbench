@@ -22,7 +22,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `SyncScope`、`ScopeBatch`、`SyncService` | A5 | A5、A10、B4、B8、C13 | 同步调度、页面、命令行 |
 | `HandoffService` | A8 | A8、B10 | 页面、命令行 |
 | `UsageLog`（含空实现） | A9 | A9 已落地；A7 接入 | 入口层、同步 |
-| `UserTracking`、`UndoToken`、`TrackingRepository`、`ReviewProgress` | B1 | B1 已落地领域对象与内存假实现；B2 SQLite 仓储 | 服务、页面、命令行 |
+| `UserTracking`、`UndoToken`、`TrackingRepository`、`ReviewProgress` | B1 | B1 已落地领域对象与内存假实现；B2 SQLite 仓储；B5 状态判定 | 服务、页面、命令行 |
 | `TrackingService`、`ReviewRow`、`ReviewService`（协议与假实现） | B12 | B12 已落地协议与内存假实现；B2 SQLite 服务与撤销令牌；B7 | 服务、页面、命令行 |
 | `RelevanceSignal`、`RelevanceContext` | C3 | C3 | 收件箱、诊断 |
 | `InboxSource`、`InboxService` | C5 | C5 | 收件箱、命令行 |
