@@ -163,7 +163,7 @@ def _matches_action(
     if action is MyPrActionFilter.NEED_MERGE:
         return card.status == "mergeable"
     if action is MyPrActionFilter.NEED_REVIEW_REMIND:
-        if card.status != "waiting_review":
+        if card.status not in _NEED_REVIEW:
             return False
         stale_after = catalog.policy(card.ref.repo).stale_review_after
         return now - card.since >= stale_after
@@ -171,10 +171,10 @@ def _matches_action(
 
 
 def _sort_key(card: ItemCard) -> tuple[int, datetime]:
-    if card.is_draft:
-        group = 2
-    elif card.turn is Turn.ME:
+    if card.turn is Turn.ME and not card.is_draft:
         group = 0
-    else:
+    elif card.is_draft:
         group = 1
+    else:
+        group = 2
     return (group, card.since)

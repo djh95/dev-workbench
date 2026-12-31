@@ -1,11 +1,15 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from dev_workbench.domain.memory import FrozenClock, MemoryWorkItemRepository
+from dev_workbench.domain.repo_policy import RepoPolicy
 from dev_workbench.domain.shared import (
     Account,
     Activities,
+    Activity,
+    ActivityKind,
     Checks,
     CheckState,
     CommitSha,
@@ -93,11 +97,28 @@ def _ready_patch(number: int, **parts: object) -> ItemPatch:
     )
 
 
-def _service(*patches: ItemPatch) -> LocalMyPullRequestsService:
+class _PolicyCatalog:
+    def __init__(self, policy: RepoPolicy) -> None:
+        self._policy = policy
+
+    def repos(self) -> Sequence[RepoRef]:
+        return (REPO,)
+
+    def policy(self, repo: RepoRef) -> RepoPolicy:
+        return self._policy
+
+
+def _service(
+    *patches: ItemPatch,
+    catalog: _PolicyCatalog | ConfiguredCatalog | None = None,
+    now: datetime = NOW,
+) -> LocalMyPullRequestsService:
     items = MemoryWorkItemRepository()
     items.apply(patches)
     return LocalMyPullRequestsService(
-        items, ConfiguredCatalog(parse_local_config({})), FrozenClock(NOW)
+        items,
+        catalog or ConfiguredCatalog(parse_local_config({})),
+        FrozenClock(now),
     )
 
 
@@ -107,11 +128,14 @@ def test_missing_parts_show_syncing() -> None:
     assert cards[0].status == "syncing"
 
 
-def test_non_drafts_sort_before_drafts() -> None:
-    draft = _ready_patch(1, summary=Fetched(_summary(1, is_draft=True), WHEN, HEAD))
-    ready = _ready_patch(2)
-    cards = _service(draft, ready).list(VIEWER)
-    assert [card.ref.number for card in cards] == [2, 1]
+def test_sorts_needs_me_then_drafts_then_others() -> None:
+    needs_me = _ready_patch(
+        1, checks=Fetched(Checks(CheckState.FAILED, Mergeable.CLEAN), WHEN, HEAD)
+    )
+    draft = _ready_patch(2, summary=Fetched(_summary(2, is_draft=True), WHEN, HEAD))
+    waiting = _ready_patch(3)
+    cards = _service(waiting, draft, needs_me).list(VIEWER)
+    assert [card.ref.number for card in cards] == [1, 2, 3]
 
 
 def test_needs_me_and_waiting_others_filters() -> None:
@@ -127,28 +151,90 @@ def test_needs_me_and_waiting_others_filters() -> None:
     assert [card.status for card in others] == ["waiting_review"]
 
 
+def _triggered(*extra: Activity, after: datetime = WHEN) -> Fetched[Activities]:
+    trigger = Activity(
+        id="go",
+        kind=ActivityKind.COMMENT,
+        actor=ME,
+        at=after + timedelta(minutes=1),
+        body="/ci run",
+    )
+    return Fetched(Activities(items=(trigger, *extra)), WHEN)
+
+
+def _action_patches() -> tuple[ItemPatch, ...]:
+    later = WHEN + timedelta(hours=1)
+    fresh_head = NOW - timedelta(days=1)
+    return (
+        _ready_patch(
+            1,
+            checks=Fetched(Checks(CheckState.FAILED, Mergeable.CLEAN), WHEN, HEAD),
+            activities=_triggered(),
+        ),
+        _ready_patch(2, reviews=Fetched(Reviews(reviews=()), WHEN), activities=_triggered()),
+        _ready_patch(3, activities=_triggered()),
+        _ready_patch(
+            4,
+            checks=Fetched(Checks(CheckState.PENDING, Mergeable.CLEAN), WHEN, HEAD),
+            activities=_triggered(),
+        ),
+        _ready_patch(
+            5,
+            activities=_triggered(
+                Activity(
+                    id="c1",
+                    kind=ActivityKind.COMMENT,
+                    actor=OTHER,
+                    at=later,
+                    body="please fix",
+                )
+            ),
+        ),
+        _ready_patch(
+            6,
+            checks=Fetched(Checks(CheckState.PASSED, Mergeable.CONFLICT), WHEN, HEAD),
+            activities=_triggered(),
+        ),
+        _ready_patch(
+            7,
+            checks=Fetched(Checks(CheckState.PASSED, Mergeable.BEHIND), WHEN, HEAD),
+            activities=_triggered(),
+        ),
+        _ready_patch(
+            8,
+            summary=Fetched(_summary(8, labels=("needs-maintainer",)), WHEN, HEAD),
+            activities=_triggered(),
+        ),
+        _ready_patch(9),
+        _ready_patch(
+            10,
+            summary=Fetched(_summary(10, head_committed_at=fresh_head), WHEN, HEAD),
+            reviews=Fetched(Reviews(reviews=()), WHEN),
+            activities=_triggered(after=fresh_head),
+        ),
+    )
+
+
 @pytest.mark.parametrize(
-    ("action", "status"),
+    ("action", "expected"),
     [
-        (MyPrActionFilter.CI_FAILED, "ci_failed"),
-        (MyPrActionFilter.CODE_CHANGE, "ci_failed"),
-        (MyPrActionFilter.NEED_REVIEW, "waiting_review"),
-        (MyPrActionFilter.NEED_REVIEW_REMIND, "waiting_review"),
-        (MyPrActionFilter.NEED_MERGE, "mergeable"),
-        (MyPrActionFilter.PENDING_VERIFY, "waiting_checks"),
+        (MyPrActionFilter.CODE_CHANGE, {1, 5, 6, 7}),
+        (MyPrActionFilter.REPLY_COMMENT, {5}),
+        (MyPrActionFilter.CI_FAILED, {1}),
+        (MyPrActionFilter.CONFLICT_OR_BEHIND, {6, 7}),
+        (MyPrActionFilter.PENDING_VERIFY, {4, 9}),
+        (MyPrActionFilter.NEED_REVIEW, {2, 8, 10}),
+        (MyPrActionFilter.NEED_REVIEW_REMIND, {2, 8}),
+        (MyPrActionFilter.NEED_MERGE, {3}),
     ],
 )
-def test_action_filters(action: MyPrActionFilter, status: str) -> None:
-    patches = {
-        "ci_failed": _ready_patch(
-            1, checks=Fetched(Checks(CheckState.FAILED, Mergeable.CLEAN), WHEN, HEAD)
-        ),
-        "waiting_review": _ready_patch(2, reviews=Fetched(Reviews(reviews=()), WHEN)),
-        "mergeable": _ready_patch(3),
-        "waiting_checks": _ready_patch(
-            4, checks=Fetched(Checks(CheckState.PENDING, Mergeable.CLEAN), WHEN, HEAD)
-        ),
-    }
-    cards = _service(*patches.values()).list(VIEWER, MyPrQuery(action=action))
-    assert status in {card.status for card in cards}
-    assert all(status == card.status or action is MyPrActionFilter.CODE_CHANGE for card in cards)
+def test_action_filters(action: MyPrActionFilter, expected: set[int]) -> None:
+    catalog = _PolicyCatalog(
+        RepoPolicy(
+            require_up_to_date=True,
+            maintainer_labels=frozenset({"needs-maintainer"}),
+            ci_trigger_command="/ci run",
+        )
+    )
+    cards = _service(*_action_patches(), catalog=catalog).list(VIEWER, MyPrQuery(action=action))
+    assert {card.ref.number for card in cards} == expected
