@@ -1,0 +1,30 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "statusCheckRollup": {
+                  "contexts": {
+                    "pageInfo": {"hasNextPage": false, "endCursor": "check-2"},
+                    "nodes": [
+                      {
+                        "__typename": "StatusContext",
+                        "context": "ci/status",
+                        "state": "FAILURE",
+                        "targetUrl": "https://example.com/status"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "rateLimit": {"cost": 1}
+  }
+}

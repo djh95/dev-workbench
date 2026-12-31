@@ -9,6 +9,7 @@ from dev_workbench.domain.shared.enums import CheckState, ItemKind, ItemState, M
 from dev_workbench.domain.shared.errors import (
     AuthExpiredError,
     CursorExpiredError,
+    ForgeUnavailableError,
     RateLimitedError,
 )
 from dev_workbench.domain.shared.values import Account, ItemRef, RepoRef
@@ -332,3 +333,59 @@ def test_fetch_maps_reviews_and_incomplete_activities() -> None:
     assert patch.activities is not None
     assert patch.activities.data.complete is False
     assert patch.activities.data.items[0].body == "ping"
+
+
+def _fixture(name: str) -> str:
+    return Path(__file__).with_name("fixtures").joinpath(name).read_text()
+
+
+def test_fetch_continues_check_pages_and_maps_failed_status() -> None:
+    gateway, scripted = _gateway(
+        [
+            _ok(_pr_row()),
+            GhResult(status=200, headers={}, body=_fixture("github_pr_checks_page1.json")),
+            GhResult(status=200, headers={}, body=_fixture("github_pr_checks_page2.json")),
+        ]
+    )
+    result = gateway.fetch(
+        (ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),),
+        frozenset({Part.CHECKS}),
+    )
+    patch = result.patches[0]
+    assert patch.checks is not None
+    assert [item.name for item in patch.checks.data.failed] == ["ci/status"]
+    assert patch.checks.data.failed[0].url == "https://example.com/status"
+    assert result.cost == 4
+    assert "after" in (scripted.calls[2][1] or "")
+
+
+def test_fetch_continues_truncated_review_pages() -> None:
+    gateway, _ = _gateway(
+        [
+            _ok(_pr_row()),
+            GhResult(status=200, headers={}, body=_fixture("github_pr_reviews_page1.json")),
+            GhResult(status=200, headers={}, body=_fixture("github_pr_reviews_page2.json")),
+        ]
+    )
+    result = gateway.fetch(
+        (ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),),
+        frozenset({Part.REVIEWS}),
+    )
+    patch = result.patches[0]
+    assert patch.reviews is not None
+    assert [item.id for item in patch.reviews.data.reviews] == ["R1", "R2"]
+    assert patch.reviews.data.reviews[1].body == "second"
+
+
+def test_fetch_rejects_incomplete_check_page() -> None:
+    gateway, _ = _gateway(
+        [
+            _ok(_pr_row()),
+            GhResult(status=200, headers={}, body=_fixture("github_pr_checks_incomplete.json")),
+        ]
+    )
+    with pytest.raises(ForgeUnavailableError, match="cursor missing"):
+        gateway.fetch(
+            (ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),),
+            frozenset({Part.CHECKS}),
+        )

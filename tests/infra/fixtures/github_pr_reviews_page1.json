@@ -1,0 +1,44 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "number": 1,
+        "title": "hello",
+        "body": "",
+        "url": "https://example.com/1",
+        "isDraft": false,
+        "merged": false,
+        "state": "OPEN",
+        "createdAt": "2026-12-31T06:00:00Z",
+        "updatedAt": "2026-12-31T06:00:00Z",
+        "closedAt": null,
+        "author": {"login": "me", "databaseId": 1, "__typename": "User"},
+        "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repository": {"nameWithOwner": "octo/demo", "isPrivate": false},
+        "reviews": {
+          "pageInfo": {"hasNextPage": true, "endCursor": "review-1"},
+          "nodes": [
+            {
+              "id": "R1",
+              "state": "COMMENTED",
+              "body": "first",
+              "url": "https://example.com/r1",
+              "submittedAt": "2026-12-31T06:10:00Z",
+              "commit": {"oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+              "author": {"login": "reviewer", "databaseId": 2, "__typename": "User"}
+            }
+          ]
+        },
+        "reviewRequests": {
+          "pageInfo": {"hasNextPage": false, "endCursor": null},
+          "nodes": []
+        },
+        "reviewThreads": {
+          "pageInfo": {"hasNextPage": false, "endCursor": null},
+          "nodes": []
+        }
+      }
+    },
+    "rateLimit": {"cost": 2}
+  }
+}

@@ -32,6 +32,7 @@
                 "statusCheckRollup": {
                   "state": "FAILURE",
                   "contexts": {
+                    "pageInfo": {"hasNextPage": false, "endCursor": null},
                     "nodes": [
                       {
                         "__typename": "CheckRun",
@@ -47,6 +48,7 @@
           ]
         },
         "reviews": {
+          "pageInfo": {"hasNextPage": false, "endCursor": null},
           "nodes": [
             {
               "id": "R1",
@@ -60,6 +62,7 @@
           ]
         },
         "reviewRequests": {
+          "pageInfo": {"hasNextPage": false, "endCursor": null},
           "nodes": [
             {
               "requestedReviewer": {
@@ -71,12 +74,14 @@
           ]
         },
         "reviewThreads": {
+          "pageInfo": {"hasNextPage": false, "endCursor": null},
           "nodes": [
             {
               "id": "T1",
               "isResolved": false,
               "path": "src/a.py",
               "comments": {
+                "pageInfo": {"hasNextPage": false, "endCursor": null},
                 "nodes": [
                   {
                     "author": {"login": "reviewer", "databaseId": 2, "__typename": "User"},

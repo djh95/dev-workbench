@@ -1,0 +1,46 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "number": 1,
+        "title": "hello",
+        "body": "",
+        "url": "https://example.com/1",
+        "isDraft": false,
+        "merged": false,
+        "state": "OPEN",
+        "createdAt": "2026-12-31T06:00:00Z",
+        "updatedAt": "2026-12-31T06:00:00Z",
+        "closedAt": null,
+        "author": {"login": "me", "databaseId": 1, "__typename": "User"},
+        "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repository": {"nameWithOwner": "octo/demo", "isPrivate": false},
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "statusCheckRollup": {
+                  "state": "FAILURE",
+                  "contexts": {
+                    "pageInfo": {"hasNextPage": true, "endCursor": "check-1"},
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "lint",
+                        "conclusion": "SUCCESS",
+                        "detailsUrl": "https://example.com/lint"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "rateLimit": {"cost": 2}
+  }
+}

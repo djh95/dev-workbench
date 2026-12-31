@@ -31,6 +31,7 @@ from dev_workbench.domain.shared.parts import (
     ThreadComment,
 )
 from dev_workbench.domain.shared.values import Account, CommitSha, ItemRef
+from dev_workbench.infra.forges.github.fetch_pages import drain_checks, drain_reviews
 
 _DETAIL = frozenset({Part.FILES, Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES})
 _FILE_PAGE = 100
@@ -96,7 +97,12 @@ def _attach(
     cost = int(rate["cost"]) if isinstance(rate, dict) and isinstance(rate.get("cost"), int) else 1
     if not isinstance(node, dict):
         return patch, cost
-    return _fill(patch, node, parts, now), cost
+    filled = dict(node)
+    if Part.CHECKS in parts and ref.kind == ItemKind.PULL_REQUEST:
+        cost += drain_checks(api, ref, filled)
+    if Part.REVIEWS in parts and ref.kind == ItemKind.PULL_REQUEST:
+        cost += drain_reviews(api, ref, filled)
+    return _fill(patch, filled, parts, now), cost
 
 
 def _query(kind: ItemKind, parts: frozenset[Part]) -> str:
@@ -110,18 +116,20 @@ def _query(kind: ItemKind, parts: frozenset[Part]) -> str:
         if Part.CHECKS in parts:
             fields.append(
                 "mergeable mergeStateStatus commits(last:1){nodes{commit{statusCheckRollup{"
-                "state contexts(first:100){nodes{__typename "
+                "state contexts(first:100){pageInfo{hasNextPage endCursor} nodes{__typename "
                 "... on CheckRun{name conclusion detailsUrl} "
                 "... on StatusContext{context state targetUrl}}}}}}}"
             )
         if Part.REVIEWS in parts:
             fields.append(
-                f"reviews(first:100){{nodes{{id state body url submittedAt commit{{oid}} "
-                f"author{{{_ACTOR}}}}}}}"
-                " reviewRequests(first:100){nodes{requestedReviewer{__typename "
+                "reviews(first:100){pageInfo{hasNextPage endCursor} nodes{id state body url "
+                f"submittedAt commit{{oid}} author{{{_ACTOR}}}}}}}"
+                " reviewRequests(first:100){pageInfo{hasNextPage endCursor} "
+                "nodes{requestedReviewer{__typename "
                 "... on User{" + _ACTOR + "} ... on Bot{" + _ACTOR + "} ... on Team{slug}}}}"
-                " reviewThreads(first:50){nodes{id isResolved path "
-                f"comments(first:20){{nodes{{author{{{_ACTOR}}} createdAt body url}}}}}}}}"
+                " reviewThreads(first:50){pageInfo{hasNextPage endCursor} nodes{id isResolved path "
+                "comments(first:20){pageInfo{hasNextPage endCursor} "
+                f"nodes{{author{{{_ACTOR}}} createdAt body url}}}}}}}}"
             )
     if Part.ACTIVITIES in parts:
         fields.append(
