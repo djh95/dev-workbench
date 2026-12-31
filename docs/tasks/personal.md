@@ -4,13 +4,14 @@
 
 | 编号 | 任务 | 依赖 | 天 | 完成标准 |
 |---|---|---|---|---|
-| B1 | UserTracking、ReviewProgress 与 Tracking/ReviewService 接口及假实现 | F4 | 0.5 | 已读、延后、收件箱/检视各自忽略与恢复、草稿转正自动解除隐藏、关注/手动入队、标记状态变化有测试；`ReviewProgress.of` 接收上次进度和来源集合，缺块时保持上次状态并标为同步中 |
-| B2 | UserTracking SQLite 仓储与 TrackingService（含服务端撤销令牌） | B1, F5 | 0.5 | 通过契约测试；支持手动隐藏/恢复与草稿态隐藏记录；UndoToken 撤销幂等且校验归属 |
+| B1 | UserTracking、ReviewProgress 与 TrackingRepository 及内存假实现 | F4 | 0.5 | 已读、延后、收件箱/检视各自忽略与恢复、草稿转正自动解除隐藏、关注/手动入队、标记状态变化有测试；`ReviewProgress.of` 接收上次进度和来源集合，缺块时保持上次状态并标为同步中；`TrackingRepository.get` 没有记录时返回默认值 |
+| B12 | TrackingService、ReviewRow、ReviewService 的协议与假实现 | B1 | 0.5 | 协议可导入；假实现可供后续服务和页面使用；不实现 B2 的 SQLite 与服务端撤销令牌，不做页面 |
+| B2 | UserTracking SQLite 仓储与 TrackingService（含服务端撤销令牌） | B1, B12, F5 | 0.5 | 通过契约测试；支持手动隐藏/恢复与草稿态隐藏记录；UndoToken 撤销幂等且校验归属 |
 | B3 | GitHub 增量拉取 PR 文件列表（支持 updated_in_repo 同批附带） | A11 | 1 | 在 A11 的 `fetch` 之上补仓库列表同批文件；截断会续页；超过平台上限标为不完整；记录 total_count |
 | B4 | 路径扫描范围与进度显示 | A5, B3 | 1 | 中断后可续；写入全部扫到的摘要和文件列表，来源成员只留命中或不完整项；新增关注路径后用本地文件列表重算队列；进度可见 |
 | B5 | ReviewProgress 状态判定 | B1 | 1 | 覆盖全部状态、优先级、机器人过滤和手动切换；路径不再命中时，仍在请求评审或手动加入的条目不得判为「不用我看」；`files` 或 `reviews` 为 `None` 时按 [review-queue](../specs/review-queue.md) 降级，并用上次进度保持展示状态 |
 | B6 | 从 CODEOWNERS 推导关注路径 | F3 | 0.5 | 支持常见规则写法 |
-| B7 | 检视队列服务（ReviewService）与页面 | F7, B2, B5 | 1 | 可筛选、大改动折叠、可做本地标记 |
+| B7 | 检视队列服务（ReviewService）与页面 | F7, B2, B5, B12 | 1 | 可筛选、大改动折叠、可做本地标记 |
 | B11 | 待我检视打开会话 | A14, B7 | 0.5 | 检视队列中的 PR 使用同一套会话绑定与菜单 |
 | B10 | 「检视这个 PR」交接模板与命令行 | A8, B5, B7 | 0.5 | 只读打开本地库，经 ReviewService 输出；后台实例运行时不执行 run_once；模板含头提交与安全提醒 |
 | B8 | 后台定时同步与唤醒补拉 | A5, F7 | 0.5 | 不重入；恢复后立即补拉 |
@@ -34,4 +35,4 @@
 | C18 | Agent 模糊搜索 | C15, C16, C2 | 1 | `FuzzySearchService` 将不明确描述转为固定结构化检索条件，优先查本地 FTS5，必要时只读补查 GitHub 并返回依据链接；私有仓未允许时不外发正文；模型不可用时降级本地搜索 |
 | C9 | M3 集成验收 | B9, C2, C13, C7, C8, C10, C11, C12, C14, C15, C17, C18 | 1 | 满足 inbox 与检视队列全部进入条件；搜索日常消耗低于搜索配额的 20%；首页响应 1 秒内；Issue 与详情页可打开会话；本地搜索、按需摘要与变化更新、Agent 模糊搜索及私有仓拦截/额度降级验收通过 |
 
-合计约 24.5 人日。
+合计约 25 人日。

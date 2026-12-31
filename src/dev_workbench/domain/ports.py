@@ -12,6 +12,7 @@ from dev_workbench.domain.agent_session import AgentSession
 from dev_workbench.domain.shared.enums import ItemKind, ItemState, Part, ScopeName
 from dev_workbench.domain.shared.parts import ItemPatch, Link, PartStamp
 from dev_workbench.domain.shared.values import Account, ItemRef, RepoRef, optional_utc
+from dev_workbench.domain.user_tracking import UserTracking
 from dev_workbench.domain.work_item import WorkItem
 
 
@@ -293,3 +294,14 @@ class UsageLog(Protocol):
     ) -> None: ...
     def record_acted(self, ref: ItemRef, surface: str, wait: timedelta, at: datetime) -> None: ...
     def export(self) -> str: ...
+
+
+class TrackingRepository(Protocol):
+    """个人跟踪状态。forget 条目缓存时不得删除这些记录。"""
+
+    def get(self, owner_id: str, ref: ItemRef) -> UserTracking:
+        """没有记录时返回默认值。"""
+        ...
+
+    def all(self, owner_id: str) -> Mapping[ItemRef, UserTracking]: ...
+    def save(self, tracking: UserTracking) -> None: ...
