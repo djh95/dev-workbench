@@ -42,6 +42,7 @@ from dev_workbench.domain.shared import (
     ScopeName,
     Turn,
 )
+from dev_workbench.services.item_session import ItemSessionService  # noqa: F401
 from dev_workbench.services.my_prs import ItemCard
 from dev_workbench.services.review import ReviewRow, ReviewService  # noqa: F401
 from dev_workbench.services.tracking import TrackingService  # noqa: F401
@@ -72,6 +73,7 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 # F7 已落地：SessionService、ItemCard、MyPrQuery、MyPullRequestsService。
 # A12 已落地：AgentSession、AgentSessionRepository。
 # A13 已落地：LocalAgent。从正式代码导入。
+# A18 已落地：条目会话服务。从正式代码导入。
 # C1 已落地：Issue。
 # B1 已落地：Snooze、UserTracking、ReviewProgress、TrackingRepository。从正式代码导入。
 # B12 已落地：ReviewRow、ReviewService、TrackingService。从正式代码导入。
