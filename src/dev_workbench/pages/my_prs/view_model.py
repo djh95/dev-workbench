@@ -1,0 +1,81 @@
+"""把列表卡片转成页面展示数据。"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from dev_workbench.pages.copy import text
+from dev_workbench.pages.my_prs.copy import MY_PRS_COPY
+from dev_workbench.pages.urls import https_url
+from dev_workbench.services.my_prs import ItemCard, MyPrActionFilter, MyPrQuery, MyPrScope
+
+
+@dataclass(frozen=True)
+class MyPrRow:
+    repo_and_number: str
+    title: str
+    url: str | None
+    status: str
+    extra_reasons: int
+    stay_days: int
+    next_step: str
+    turn: str
+    is_draft: bool
+    remind: str
+
+
+@dataclass(frozen=True)
+class MyPrsView:
+    title: str
+    empty: str
+    rows: tuple[MyPrRow, ...]
+    scopes: tuple[tuple[str, str, bool], ...]
+    actions: tuple[tuple[str, str, bool], ...]
+    columns: tuple[str, ...]
+
+
+def build_view(cards: Sequence[ItemCard], query: MyPrQuery, now: datetime) -> MyPrsView:
+    rows = tuple(_row(card, now) for card in cards)
+    return MyPrsView(
+        title=text(MY_PRS_COPY, "my_prs.title"),
+        empty=text(MY_PRS_COPY, "my_prs.empty"),
+        rows=rows,
+        scopes=tuple(
+            (scope.value, text(MY_PRS_COPY, f"my_prs.scope.{scope.value}"), query.scope is scope)
+            for scope in MyPrScope
+        ),
+        actions=tuple(
+            (
+                action.value,
+                text(MY_PRS_COPY, f"my_prs.action.{action.value}"),
+                query.action is action,
+            )
+            for action in MyPrActionFilter
+        ),
+        columns=(
+            text(MY_PRS_COPY, "my_prs.column.item"),
+            text(MY_PRS_COPY, "my_prs.column.status"),
+            text(MY_PRS_COPY, "my_prs.column.more"),
+            text(MY_PRS_COPY, "my_prs.column.days"),
+            text(MY_PRS_COPY, "my_prs.column.next"),
+        ),
+    )
+
+
+def _row(card: ItemCard, now: datetime) -> MyPrRow:
+    extra = max(len(card.reasons) - 1, 0)
+    stay = max((now - card.since).days, 0)
+    return MyPrRow(
+        repo_and_number=f"{card.ref.repo.owner}/{card.ref.repo.name}#{card.ref.number}",
+        title=card.title,
+        url=https_url(card.url),
+        status=text(MY_PRS_COPY, f"my_prs.status.{card.status}"),
+        extra_reasons=extra,
+        stay_days=stay,
+        next_step=text(MY_PRS_COPY, f"my_prs.next.{card.status}"),
+        turn=text(MY_PRS_COPY, f"my_prs.turn.{card.turn.value}"),
+        is_draft=card.is_draft,
+        remind=text(MY_PRS_COPY, "my_prs.remind") if card.needs_review_remind else "",
+    )

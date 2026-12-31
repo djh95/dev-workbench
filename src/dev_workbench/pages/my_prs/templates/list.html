@@ -1,0 +1,38 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>{{ view.title }}</h1>
+<nav>
+  {% for value, label, selected in view.scopes %}
+  <a href="?scope={{ value }}" {% if selected %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+<nav>
+  {% for value, label, selected in view.actions %}
+  <a href="?scope={{ query.scope.value }}&action={{ value }}" {% if selected %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% if not view.rows %}
+<p>{{ view.empty }}</p>
+{% else %}
+<table>
+  <thead>
+    <tr>
+      {% for column in view.columns %}
+      <th>{{ column }}</th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in view.rows %}
+    <tr>
+      <td>{% if row.url %}<a href="{{ row.url }}">{{ row.repo_and_number }}</a>{% else %}{{ row.repo_and_number }}{% endif %} {{ row.title }}</td>
+      <td>{{ row.status }}{% if row.is_draft %}（草稿）{% endif %}{% if row.remind %}（{{ row.remind }}）{% endif %}</td>
+      <td>{{ row.extra_reasons }}</td>
+      <td>{{ row.stay_days }}</td>
+      <td>{{ row.next_step }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}
