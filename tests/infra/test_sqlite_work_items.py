@@ -1,8 +1,10 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from dev_workbench.domain import PullRequest
+from dev_workbench.domain import ItemFilter, PullRequest
 from dev_workbench.domain.shared import (
+    UNKNOWN,
+    Account,
     ChangedFile,
     Checks,
     CheckState,
@@ -17,6 +19,7 @@ from dev_workbench.domain.shared import (
     Mergeable,
     Part,
     RepoRef,
+    ScopeName,
     Summary,
 )
 from dev_workbench.infra.db.connection import Database
@@ -28,6 +31,7 @@ WHEN = datetime(2026, 12, 31, 5, 0, tzinfo=UTC)
 LATER = WHEN + timedelta(minutes=10)
 HEAD = CommitSha("abcdef1")
 NEXT = CommitSha("abcdef2")
+AUTHOR = Account(forge="github", id="1", login="octo")
 REF = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1)
 OTHER = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=2)
 
@@ -37,7 +41,7 @@ def _summary(**overrides: object) -> Summary:
         "title": "t",
         "body": "b",
         "url": "https://example.com/1",
-        "author": None,
+        "author": AUTHOR,
         "state": ItemState.OPEN,
         "created_at": WHEN,
         "updated_at": WHEN,
@@ -163,3 +167,92 @@ def test_get_can_load_selected_parts(tmp_path: Path) -> None:
     assert isinstance(item, PullRequest)
     assert item.files is not None
     assert item.checks is None
+
+
+def test_query_filters_missing_pending_and_unknown(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    repo.apply(
+        (
+            _patch(
+                summary=Fetched(_summary(), WHEN, HEAD),
+                checks=Fetched(Checks(CheckState.PENDING, UNKNOWN), WHEN, HEAD),
+            ),
+            _patch(OTHER, summary=Fetched(_summary(), WHEN, HEAD)),
+        )
+    )
+    missing = repo.query(ItemFilter(missing_parts=frozenset({Part.REVIEWS})))
+    assert {item.ref for item in missing} == {REF, OTHER}
+    pending = repo.query(ItemFilter(pending_checks_only=True))
+    assert [item.ref for item in pending] == [REF]
+    unknown = repo.query(ItemFilter(mergeable_unknown_only=True))
+    assert [item.ref for item in unknown] == [REF]
+
+
+def test_query_filters_scope_stale_and_outdated_parts(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    repo.apply(
+        (
+            _patch(
+                summary=Fetched(_summary(updated_at=LATER), LATER, HEAD),
+                files=Fetched(Files(files=(ChangedFile("a.py", 1, 0),)), WHEN, HEAD),
+            ),
+            _patch(OTHER, summary=Fetched(_summary(), WHEN, HEAD)),
+        )
+    )
+    repo.add_to_scope(ScopeName.AUTHORED, frozenset({REF}))
+    scoped = repo.query(ItemFilter(scope=ScopeName.AUTHORED))
+    assert [item.ref for item in scoped] == [REF]
+    stale = repo.query(ItemFilter(stale_parts=frozenset({Part.FILES}), stale_before=LATER))
+    assert [item.ref for item in stale] == [REF]
+    outdated = repo.query(ItemFilter(outdated_parts=frozenset({Part.FILES})))
+    assert [item.ref for item in outdated] == [REF]
+
+
+def test_query_can_load_selected_parts(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    repo.apply(
+        (
+            _patch(
+                summary=Fetched(_summary(), WHEN, HEAD),
+                files=Fetched(Files(files=(ChangedFile("a.py", 1, 0),)), WHEN, HEAD),
+                checks=Fetched(Checks(CheckState.PASSED, Mergeable.CLEAN), WHEN, HEAD),
+            ),
+        )
+    )
+    found = repo.query(ItemFilter(), frozenset({Part.FILES}))
+    assert len(found) == 1
+    item = found[0]
+    assert isinstance(item, PullRequest)
+    assert item.files is not None
+    assert item.checks is None
+
+
+def test_purge_closed_and_stale_files_respect_keep(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    repo.apply(
+        (
+            _patch(
+                summary=Fetched(
+                    _summary(state=ItemState.CLOSED, closed_at=WHEN, updated_at=WHEN),
+                    WHEN,
+                    HEAD,
+                ),
+                files=Fetched(Files(files=(ChangedFile("a.py", 1, 0),)), WHEN, HEAD),
+            ),
+            _patch(
+                OTHER,
+                summary=Fetched(_summary(), WHEN, HEAD),
+                files=Fetched(Files(files=(ChangedFile("b.py", 1, 0),)), WHEN, HEAD),
+            ),
+        )
+    )
+    assert repo.purge_stale_files(LATER, frozenset({OTHER})) == 1
+    kept = repo.get(OTHER)
+    assert isinstance(kept, PullRequest)
+    assert kept.files is not None
+    purged = repo.get(REF)
+    assert isinstance(purged, PullRequest)
+    assert purged.files is None
+    assert repo.purge_closed(LATER, frozenset()) == 1
+    assert repo.get(REF) is None
+    assert repo.get(OTHER) is not None

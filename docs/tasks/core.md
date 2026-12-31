@@ -23,7 +23,8 @@
 | A11 | ForgeGateway.fetch：按块取回 PR 的文件、检查、评审和活动 | A1 | 1.5 | `fetch` 按请求块返回补丁；文件列表截断时 `Files.complete=False`，续页由 B3 补齐；附重型 PR 压测脚本与脱敏样本 |
 | A2 | 拉取我创建的 PR（支持别名账号）并映射为领域对象 | A1, A11 | 1 | 通过 ForgeGateway（PR）契约测试；列表映射使用 A1 的客户端 |
 | A3 | WorkItem SQLite 写入与读取 | F10, F5 | 0.5 | `apply` / `get` / `stamps` / `forget` 通过契约测试；浅数据不覆盖详情；头提交变化后文件列表和检查按尚未获取返回 |
-| A15 | WorkItem SQLite 查询、索引、范围成员与清理 | A3 | 0.5 | 通过契约测试；`find_open_by_files` 不用落后头提交的文件；建 item_files/item_links 索引表；支持按块加载、全量暂存与清理；`ItemFilter` 能筛缺块、检查进行中、可合并状态未知、过期块和摘要已更新但块未重取的条目；`commit_scope_run` 返回消失成员 |
+| A15 | WorkItem SQLite 查询与清理 | A3 | 0.5 | 通过契约测试；支持按块加载；`ItemFilter` 能筛缺块、检查进行中、可合并状态未知、过期块和摘要已更新但块未重取的条目；`purge_closed` / `purge_stale_files` 不删个人数据 |
+| A17 | WorkItem SQLite 索引、范围成员与提交 | A15 | 0.5 | 通过契约测试；`find_open_by_files` 不用落后头提交的文件；建 item_files/item_links 索引表；`commit_scope_run` 返回消失成员 |
 | A16 | SyncState SQLite 仓储 | F5 | 0.5 | 通过契约测试；水位和状态按 `owner_id` 分开 |
 | A4 | 阻塞规则 BlockerRule 全套 | F3 | 1 | 规格表每行至少一个表驱动用例（含草稿、未知合并状态和分块为 `None` 时的同步中降级） |
 | A5 | 同步服务（SyncService）与 SyncScope 框架 | F10, F11 | 1 | 重复同步幂等；apply 前调用 Checks.with_previous；单路失败隔离；账号切换暂停提示；inaccessible 保留缓存；断点续传与游标过期重启；把各批 `cost` 与 `search_requests` 汇总进 `SyncStatus`；`commit_scope_run` 返回的消失成员进入详情刷新；各来源结束后触发详情刷新 |
@@ -33,7 +34,7 @@
 | A14 | 条目页打开会话与 `…` 菜单 | A6, A13 | 1 | 打开当前会话、创建新会话、用其他工具创建或继续、查看历史，行为符合 [sessions](../specs/sessions.md) |
 | A8 | 「推进我的 PR」交接模板（HandoffService）与只读命令行 | A4, A6, A3, A15, F7 | 1 | 按 [handoff](../specs/handoff.md) 只读打开本地库，经 MyPullRequestsService 输出 JSON 并支持与页面一致的筛选参数；后台实例运行时不执行 run_once；模板含头提交与安全提醒 |
 | A9 | 本机使用指标记录（UsageLog 接口、空实现与 SQLite 实现） | F4, F5 | 0.5 | 能导出访问天数、同步延迟、噪声与处理耗时指标，数据不出本机；噪声按 [overview](../overview.md#成功标准) 的分母计算 |
-| A10 | 「详情刷新」同步范围 | A11, A2, A3, A15, A16, A5 | 1 | 按 [sync](../specs/sync.md) 的过期条件、15 分钟 TTL、消失成员复核和优先级补取；M1 先覆盖我创建的 PR，后续来源接入后纳入该页范围；同一头提交下检查完成、冲突变化、新评论和新评审能在下一轮或 TTL 到期后出现；单轮不超过 100 条或 50 点 |
-| A7 | M1 集成与真实数据核对 | A2, A3, A15, A16, A5, A6, A10, A12, A13, A14, P2, A8, A9 | 0.5 | 接通 SyncService 与 UsageLog；真实 PR 结论与 P2 人工判断一致；CLI 与页面输出一致；只读冒烟通过；我的 PR 可打开并恢复会话 |
+| A10 | 「详情刷新」同步范围 | A11, A2, A3, A15, A17, A16, A5 | 1 | 按 [sync](../specs/sync.md) 的过期条件、15 分钟 TTL、消失成员复核和优先级补取；M1 先覆盖我创建的 PR，后续来源接入后纳入该页范围；同一头提交下检查完成、冲突变化、新评论和新评审能在下一轮或 TTL 到期后出现；单轮不超过 100 条或 50 点 |
+| A7 | M1 集成与真实数据核对 | A2, A3, A15, A17, A16, A5, A6, A10, A12, A13, A14, P2, A8, A9 | 0.5 | 接通 SyncService 与 UsageLog；真实 PR 结论与 P2 人工判断一致；CLI 与页面输出一致；只读冒烟通过；我的 PR 可打开并恢复会话 |
 
-合计约 24.5 人日。
+合计约 25 人日。
