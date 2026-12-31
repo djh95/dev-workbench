@@ -148,6 +148,26 @@ def test_memory_repository_returns_default_and_saves() -> None:
     assert repo.all("2") == {}
 
 
+def test_missing_activities_do_not_count_as_new_activity() -> None:
+    unseen_parts = PullRequest(ref=REF, summary=_summary())
+    assert unseen_parts.activities is None
+    seen = _tracking().mark_seen(WHEN)
+    assert seen.is_visible(unseen_parts, VIEWER, POLICY, LATER) is False
+    snoozed = _tracking().snooze_until(WHEN + timedelta(hours=2), WHEN)
+    assert snoozed.is_visible(unseen_parts, VIEWER, POLICY, LATER) is False
+    pushed = PullRequest(
+        ref=REF,
+        summary=_summary(head_committed_at=LATER),
+    )
+    assert seen.is_visible(pushed, VIEWER, POLICY, LATER) is True
+    mentioned = PullRequest(
+        ref=REF,
+        summary=_summary(body="please look @me", created_at=LATER, updated_at=LATER),
+    )
+    assert mentioned.activities is None
+    assert seen.is_visible(mentioned, VIEWER, POLICY, LATER) is True
+
+
 def test_issue_visibility_uses_same_inbox_rules() -> None:
     issue = Issue(
         ref=ItemRef(repo=REPO, kind=ItemKind.ISSUE, number=2),

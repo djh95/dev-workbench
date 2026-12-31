@@ -165,11 +165,8 @@ def _has_new_activity(item: WorkItem, viewer: Viewer, policy: RepoPolicy, since:
     activity = item.last_human_activity(policy)
     if activity is not None and activity.at > since:
         return True
-    if (
+    return (
         isinstance(item, PullRequest)
         and item.summary.head_committed_at is not None
         and item.summary.head_committed_at > since
-    ):
-        return True
-    # 活动块未获取不是确认没有新动静。
-    return item.activities is None
+    )
