@@ -17,16 +17,26 @@ from dev_workbench.domain.shared.parts import (
     Fetched,
     Files,
     ItemPatch,
+    Link,
     Links,
     PartData,
     PartStamp,
     Reviews,
     Summary,
 )
-from dev_workbench.domain.shared.values import CommitSha, ItemRef
+from dev_workbench.domain.shared.values import CommitSha, ItemRef, RepoRef
 from dev_workbench.domain.work_item import WorkItem
 from dev_workbench.infra.db.connection import Database
 from dev_workbench.infra.db.part_codec import dump_part, load_part
+from dev_workbench.infra.db.work_item_index import (
+    commit_scope_members,
+    find_open_items,
+    forget_indexes,
+    load_links,
+    replace_files,
+    replace_links,
+    stage_scope_members,
+)
 from dev_workbench.infra.db.work_item_query import (
     add_scope_members,
     forget_scope_members,
@@ -66,7 +76,7 @@ WHERE forge = ? AND owner = ? AND name = ? AND kind = ? AND number = ?
 
 
 class SqliteWorkItemRepository:
-    """条目缓存。A15 补齐查询与清理；索引和范围提交留给 A17。"""
+    """条目缓存、索引与来源成员。"""
 
     def __init__(self, database: Database) -> None:
         self._database = database
@@ -109,6 +119,7 @@ class SqliteWorkItemRepository:
             for ref in refs:
                 connection.execute(_DELETE_ITEM, _key(ref))
                 forget_scope_members(connection, ref)
+                forget_indexes(connection, ref)
 
     def query(self, flt: ItemFilter, parts: frozenset[Part] | None = None) -> Sequence[WorkItem]:
         return query_items(self, flt, parts)
@@ -124,6 +135,24 @@ class SqliteWorkItemRepository:
 
     def purge_stale_files(self, before: datetime, keep: frozenset[ItemRef]) -> int:
         return purge_stale_file_parts(self._database, before, keep)
+
+    def find_open_by_files(
+        self,
+        repo: RepoRef,
+        paths: frozenset[str],
+        exclude: ItemRef | None = None,
+        limit: int = 5,
+    ) -> Sequence[WorkItem]:
+        return find_open_items(self, repo, paths, exclude, limit)
+
+    def links_of(self, ref: ItemRef) -> tuple[Link, ...]:
+        return load_links(self._database, ref)
+
+    def stage_scope_members(self, scope: ScopeName, run_id: str, refs: frozenset[ItemRef]) -> None:
+        stage_scope_members(self._database, scope, run_id, refs)
+
+    def commit_scope_run(self, scope: ScopeName, run_id: str) -> frozenset[ItemRef]:
+        return commit_scope_members(self._database, scope, run_id)
 
     def _apply_one(self, connection: sqlite3.Connection, patch: ItemPatch) -> None:
         row = connection.execute(_SELECT_ITEM, _key(patch.ref)).fetchone()
@@ -217,6 +246,14 @@ def _merge_part(
             None if incoming.head_sha is None else incoming.head_sha.value,
         ),
     )
+    if part is Part.FILES and isinstance(incoming.data, Files):
+        replace_files(
+            connection,
+            ref,
+            Fetched(incoming.data, incoming.fetched_at, incoming.head_sha),
+        )
+    if part is Part.LINKS and isinstance(incoming.data, Links):
+        replace_links(connection, ref, incoming.data)
 
 
 def _load_fetched(

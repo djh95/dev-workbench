@@ -16,6 +16,9 @@ from dev_workbench.domain.shared import (
     ItemPatch,
     ItemRef,
     ItemState,
+    Link,
+    LinkKind,
+    Links,
     Mergeable,
     Part,
     RepoRef,
@@ -34,6 +37,7 @@ NEXT = CommitSha("abcdef2")
 AUTHOR = Account(forge="github", id="1", login="octo")
 REF = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1)
 OTHER = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=2)
+ISSUE = ItemRef(repo=REPO, kind=ItemKind.ISSUE, number=3)
 
 
 def _summary(**overrides: object) -> Summary:
@@ -256,3 +260,69 @@ def test_purge_closed_and_stale_files_respect_keep(tmp_path: Path) -> None:
     assert repo.purge_closed(LATER, frozenset()) == 1
     assert repo.get(REF) is None
     assert repo.get(OTHER) is not None
+
+
+def test_commit_scope_run_returns_disappeared_members(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    repo.apply(
+        (
+            _patch(summary=Fetched(_summary(), WHEN, HEAD)),
+            _patch(OTHER, summary=Fetched(_summary(), WHEN, HEAD)),
+        )
+    )
+    repo.stage_scope_members(ScopeName.AUTHORED, "run-1", frozenset({REF, OTHER}))
+    assert repo.commit_scope_run(ScopeName.AUTHORED, "run-1") == frozenset()
+    repo.stage_scope_members(ScopeName.AUTHORED, "run-2", frozenset({REF}))
+    disappeared = repo.commit_scope_run(ScopeName.AUTHORED, "run-2")
+    assert disappeared == frozenset({OTHER})
+    assert repo.scopes_of(REF) == frozenset({ScopeName.AUTHORED})
+    assert repo.scopes_of(OTHER) == frozenset()
+
+
+def test_find_open_by_files_ignores_stale_head_index(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    repo.apply(
+        (
+            _patch(
+                summary=Fetched(_summary(), WHEN, HEAD),
+                files=Fetched(Files(files=(ChangedFile("a.py", 1, 0),)), WHEN, HEAD),
+            ),
+        )
+    )
+    assert [item.ref for item in repo.find_open_by_files(REPO, frozenset({"a.py"}))] == [REF]
+    repo.apply((_patch(summary=Fetched(_summary(head_sha=NEXT), LATER, NEXT)),))
+    assert repo.find_open_by_files(REPO, frozenset({"a.py"})) == ()
+
+
+def test_links_of_returns_edges_for_source_or_target(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    edge = Link(kind=LinkKind.FIXES, source=REF, target=ISSUE)
+    repo.apply(
+        (
+            _patch(
+                summary=Fetched(_summary(), WHEN, HEAD),
+                links=Fetched(Links(items=(edge,)), WHEN, None),
+            ),
+        )
+    )
+    assert repo.links_of(REF) == (edge,)
+    assert repo.links_of(ISSUE) == (edge,)
+
+
+def test_forget_removes_cache_scope_and_links(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    edge = Link(kind=LinkKind.FIXES, source=REF, target=ISSUE)
+    repo.apply(
+        (
+            _patch(
+                summary=Fetched(_summary(), WHEN, HEAD),
+                links=Fetched(Links(items=(edge,)), WHEN, None),
+            ),
+        )
+    )
+    repo.add_to_scope(ScopeName.AUTHORED, frozenset({REF}))
+    repo.forget((REF,))
+    assert repo.get(REF) is None
+    assert repo.scopes_of(REF) == frozenset()
+    assert repo.links_of(REF) == ()
+    assert repo.links_of(ISSUE) == ()

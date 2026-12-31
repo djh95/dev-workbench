@@ -139,6 +139,13 @@ def purge_stale_file_parts(database: Database, before: datetime, keep: frozenset
                 """,
                 (*item_key(ref), Part.FILES.value),
             )
+            connection.execute(
+                """
+                DELETE FROM item_files
+                WHERE forge = ? AND owner = ? AND name = ? AND kind = ? AND number = ?
+                """,
+                item_key(ref),
+            )
             removed += 1
     return removed
 
