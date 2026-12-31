@@ -135,6 +135,9 @@ def _paths_no_longer_need_me(
 ) -> bool:
     if matched or tracking.review_pinned:
         return False
+    files = pr.files
+    if files is None or not files.complete:
+        return False
     reviews = pr.reviews
     if reviews is None:
         return False

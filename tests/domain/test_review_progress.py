@@ -366,3 +366,53 @@ def test_done_mark_on_old_head_needs_rereview() -> None:
     progress = _of(_pr(summary=_summary(head_sha=NEXT, head_committed_at=NOW)), tracking)
     assert progress is not None
     assert progress.status is ReviewStatus.NEEDS_REREVIEW
+
+
+def test_incomplete_files_are_not_ignored() -> None:
+    files = Files(
+        files=(ChangedFile(path="docs/readme.md", additions=1, deletions=0),),
+        complete=False,
+    )
+    progress = _of(_pr(files=files))
+    assert progress is not None
+    assert progress.status is not ReviewStatus.IGNORED
+    assert progress.possible_match is True
+    assert progress.status is ReviewStatus.UNREVIEWED
+
+
+def test_waiting_author_mark_on_current_head() -> None:
+    tracking = _tracking().set_review_mark(ReviewMark.WAITING_AUTHOR, HEAD, WHEN)
+    progress = _of(_pr(), tracking)
+    assert progress is not None
+    assert progress.status is ReviewStatus.WAITING_AUTHOR
+    assert progress.my_turn is False
+
+
+def test_partial_mark_on_current_head() -> None:
+    tracking = _tracking().set_review_mark(ReviewMark.PARTIAL, HEAD, WHEN)
+    progress = _of(_pr(), tracking)
+    assert progress is not None
+    assert progress.status is ReviewStatus.PARTIAL
+    assert progress.my_turn is True
+
+
+def test_mention_after_last_look_is_new_reply() -> None:
+    progress = _of(
+        _pr(
+            reviews=Reviews(reviews=(_review(),)),
+            activities=Activities(
+                items=(
+                    Activity(
+                        id="m1",
+                        kind=ActivityKind.COMMENT,
+                        actor=OTHER,
+                        at=NOW,
+                        body="please look @me",
+                    ),
+                )
+            ),
+        )
+    )
+    assert progress is not None
+    assert progress.status is ReviewStatus.NEW_REPLY
+    assert progress.my_turn is True
