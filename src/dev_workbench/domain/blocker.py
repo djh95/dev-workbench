@@ -198,11 +198,7 @@ class NeedsCiTriggerRule:
         if prompted:
             params["prompted"] = 1
         return _blocker(
-            "needs_ci_trigger",
-            Turn.ME,
-            after,
-            evidence_url=pr.summary.url,
-            params=params,
+            "needs_ci_trigger", Turn.ME, after, evidence_url=pr.summary.url, params=params
         )
 
 
@@ -259,7 +255,7 @@ class MergeableRule:
             return None
         if pr.checks.mergeable != Mergeable.CLEAN:
             return None
-        if pr.checks.state == CheckState.FAILED:
+        if pr.checks.state in {CheckState.FAILED, CheckState.PENDING}:
             return None
         return _blocker("mergeable", Turn.MAINTAINER, head_time(pr), evidence_url=pr.summary.url)
 
@@ -278,15 +274,13 @@ class ManualCheckRule:
 
 def _approved_for_head(pr: PullRequest) -> bool:
     reviews = pr.reviews
-    if reviews is None:
-        return False
     head = pr.summary.head_sha
-    for review in reviews.reviews:
-        if review.kind != ReviewKind.APPROVED:
-            continue
-        if head is None or review.commit_sha is None or review.commit_sha == head:
-            return True
-    return False
+    if reviews is None or head is None:
+        return False
+    return any(
+        review.kind == ReviewKind.APPROVED and review.commit_sha == head
+        for review in reviews.reviews
+    )
 
 
 def _awaiting_reply_event(
@@ -379,9 +373,7 @@ def _last_human_comment(
     comments: tuple[ThreadComment, ...], policy: RepoPolicy
 ) -> ThreadComment | None:
     humans = [comment for comment in comments if not policy.is_bot(comment.author)]
-    if not humans:
-        return None
-    return humans[-1]
+    return humans[-1] if humans else None
 
 
 def _last_my_activity(pr: PullRequest, viewer: Viewer) -> datetime:
@@ -404,6 +396,4 @@ def _last_my_activity(pr: PullRequest, viewer: Viewer) -> datetime:
 def _later(
     current: tuple[datetime, str | None] | None, at: datetime, url: str | None
 ) -> tuple[datetime, str | None]:
-    if current is None or at >= current[0]:
-        return at, url
-    return current
+    return (at, url) if current is None or at >= current[0] else current

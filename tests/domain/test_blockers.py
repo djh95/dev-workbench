@@ -248,11 +248,46 @@ def test_waiting_review_without_head_approval() -> None:
     assert waiting.turn == Turn.REVIEWER
 
 
+@pytest.mark.parametrize(
+    ("head_sha", "commit_sha"),
+    [
+        (HEAD, None),
+        (None, HEAD),
+        (HEAD, CommitSha("fffffff")),
+    ],
+)
+def test_waiting_review_unless_approval_matches_head(
+    head_sha: CommitSha | None, commit_sha: CommitSha | None
+) -> None:
+    pr = _ready(
+        summary=_summary(head_sha=head_sha),
+        reviews=Reviews(
+            reviews=(
+                Review(
+                    id="ok",
+                    author=OTHER,
+                    kind=ReviewKind.APPROVED,
+                    commit_sha=commit_sha,
+                    submitted_at=WHEN,
+                ),
+            )
+        ),
+    )
+    assert "waiting_review" in _codes(pr)
+
+
 def test_mergeable_when_platform_clean() -> None:
     pr = _ready()
     blockers = pr.blockers(VIEWER, RepoPolicy(), NOW)
     assert blockers[0].reason.code == "mergeable"
     assert blockers[0].turn == Turn.MAINTAINER
+
+
+def test_pending_checks_are_not_mergeable() -> None:
+    pr = _ready(checks=Checks(state=CheckState.PENDING, mergeable=Mergeable.CLEAN))
+    codes = _codes(pr)
+    assert "waiting_checks" in codes
+    assert "mergeable" not in codes
 
 
 def test_manual_check_when_nothing_else_matches() -> None:
