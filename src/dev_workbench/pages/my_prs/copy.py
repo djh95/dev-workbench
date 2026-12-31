@@ -13,6 +13,7 @@ MY_PRS_COPY: dict[str, str] = {
     "my_prs.action.pending_verify": "待验证",
     "my_prs.action.need_review": "找人检视",
     "my_prs.action.need_review_remind": "需催办",
+    "my_prs.remind": "需催办",
     "my_prs.action.need_merge": "找人合入",
     "my_prs.status.draft": "草稿",
     "my_prs.status.syncing": "同步中",

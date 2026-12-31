@@ -69,6 +69,7 @@ class ItemCard:
     updated_at: datetime
     is_draft: bool = False
     head_sha: CommitSha | None = None
+    needs_review_remind: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "since", require_utc(self.since, "card.since"))
@@ -106,7 +107,7 @@ class LocalMyPullRequestsService:
             for item in found
             if isinstance(item, PullRequest)
             and (card := self._card(item, viewer, now)) is not None
-            and _matches(card, wanted, self._catalog, now)
+            and _matches(card, wanted)
         ]
         cards.sort(key=_sort_key)
         return tuple(cards)
@@ -118,6 +119,8 @@ class LocalMyPullRequestsService:
         if not blockers:
             return None
         primary = blockers[0]
+        stale_after = self._catalog.policy(pr.ref.repo).stale_review_after
+        remind = primary.reason.code in _NEED_REVIEW and now - primary.since >= stale_after
         return ItemCard(
             ref=pr.ref,
             title=pr.summary.title,
@@ -129,10 +132,11 @@ class LocalMyPullRequestsService:
             updated_at=pr.summary.updated_at,
             is_draft=pr.summary.is_draft,
             head_sha=pr.summary.head_sha,
+            needs_review_remind=remind,
         )
 
 
-def _matches(card: ItemCard, query: MyPrQuery, catalog: RepositoryCatalog, now: datetime) -> bool:
+def _matches(card: ItemCard, query: MyPrQuery) -> bool:
     if card.is_draft and not query.include_drafts:
         return False
     if query.scope is MyPrScope.NEEDS_ME and card.status not in _NEEDS_ME:
@@ -141,12 +145,10 @@ def _matches(card: ItemCard, query: MyPrQuery, catalog: RepositoryCatalog, now: 
         return False
     if query.action is None:
         return True
-    return _matches_action(card, query.action, catalog, now)
+    return _matches_action(card, query.action)
 
 
-def _matches_action(
-    card: ItemCard, action: MyPrActionFilter, catalog: RepositoryCatalog, now: datetime
-) -> bool:
+def _matches_action(card: ItemCard, action: MyPrActionFilter) -> bool:
     codes = {reason.code for reason in card.reasons}
     if action is MyPrActionFilter.CODE_CHANGE:
         return bool(codes & _CODE_CHANGE)
@@ -163,10 +165,7 @@ def _matches_action(
     if action is MyPrActionFilter.NEED_MERGE:
         return card.status == "mergeable"
     if action is MyPrActionFilter.NEED_REVIEW_REMIND:
-        if card.status not in _NEED_REVIEW:
-            return False
-        stale_after = catalog.policy(card.ref.repo).stale_review_after
-        return now - card.since >= stale_after
+        return card.needs_review_remind
     return False
 
 

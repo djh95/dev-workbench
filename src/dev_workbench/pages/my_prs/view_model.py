@@ -8,6 +8,7 @@ from datetime import datetime
 
 from dev_workbench.pages.copy import text
 from dev_workbench.pages.my_prs.copy import MY_PRS_COPY
+from dev_workbench.pages.urls import https_url
 from dev_workbench.services.my_prs import ItemCard, MyPrActionFilter, MyPrQuery, MyPrScope
 
 
@@ -15,13 +16,14 @@ from dev_workbench.services.my_prs import ItemCard, MyPrActionFilter, MyPrQuery,
 class MyPrRow:
     repo_and_number: str
     title: str
-    url: str
+    url: str | None
     status: str
     extra_reasons: int
     stay_days: int
     next_step: str
     turn: str
     is_draft: bool
+    remind: str
 
 
 @dataclass(frozen=True)
@@ -68,11 +70,12 @@ def _row(card: ItemCard, now: datetime) -> MyPrRow:
     return MyPrRow(
         repo_and_number=f"{card.ref.repo.owner}/{card.ref.repo.name}#{card.ref.number}",
         title=card.title,
-        url=card.url,
+        url=https_url(card.url),
         status=text(MY_PRS_COPY, f"my_prs.status.{card.status}"),
         extra_reasons=extra,
         stay_days=stay,
         next_step=text(MY_PRS_COPY, f"my_prs.next.{card.status}"),
         turn=text(MY_PRS_COPY, f"my_prs.turn.{card.turn.value}"),
         is_draft=card.is_draft,
+        remind=text(MY_PRS_COPY, "my_prs.remind") if card.needs_review_remind else "",
     )

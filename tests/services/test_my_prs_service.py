@@ -238,3 +238,26 @@ def test_action_filters(action: MyPrActionFilter, expected: set[int]) -> None:
     )
     cards = _service(*_action_patches(), catalog=catalog).list(VIEWER, MyPrQuery(action=action))
     assert {card.ref.number for card in cards} == expected
+
+
+@pytest.mark.parametrize(
+    ("number", "remind"),
+    [
+        (2, True),
+        (3, False),
+        (8, True),
+        (10, False),
+    ],
+)
+def test_stale_review_marks_remind(number: int, remind: bool) -> None:
+    catalog = _PolicyCatalog(
+        RepoPolicy(
+            require_up_to_date=True,
+            maintainer_labels=frozenset({"needs-maintainer"}),
+            ci_trigger_command="/ci run",
+        )
+    )
+    cards = {
+        card.ref.number: card for card in _service(*_action_patches(), catalog=catalog).list(VIEWER)
+    }
+    assert cards[number].needs_review_remind is remind
