@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import socket
 import webbrowser
 from collections.abc import Sequence
@@ -16,21 +17,36 @@ from fastapi.templating import Jinja2Templates
 
 from dev_workbench.domain.memory import MemoryWorkItemRepository
 from dev_workbench.domain.shared.enums import ItemKind, ItemState
+from dev_workbench.domain.shared.errors import NotFoundError
 from dev_workbench.domain.shared.parts import Fetched, ItemPatch, Summary
 from dev_workbench.domain.shared.values import Account, ItemRef, RepoRef
+from dev_workbench.domain.viewer import Viewer
 from dev_workbench.infra.catalog import ConfiguredCatalog
 from dev_workbench.infra.clock import UtcClock
 from dev_workbench.infra.config import LocalConfig, load_local_config
+from dev_workbench.infra.db.connection import DatabaseError, ReadonlyDatabase
+from dev_workbench.infra.db.work_items import SqliteWorkItemRepository
+from dev_workbench.infra.forges.github.gateway import GitHubGateway
 from dev_workbench.infra.instance_lock import InstanceLock
 from dev_workbench.infra.memory_forge import MemoryForgeGateway
-from dev_workbench.infra.paths import config_file, data_dir, ensure_private_dir
+from dev_workbench.infra.paths import config_file, data_dir, database_file, ensure_private_dir
 from dev_workbench.infra.session_key import SessionKeyStore
 from dev_workbench.pages.base import Page
 from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.my_prs import MyPrsPage
 from dev_workbench.pages.security import LoginCodes, attach_guard, current_csrf
-from dev_workbench.services.my_prs import LocalMyPullRequestsService, MyPullRequestsService
+from dev_workbench.pages.urls import https_url
+from dev_workbench.services.handoff import HandoffKind, LocalHandoffService
+from dev_workbench.services.my_prs import (
+    LocalMyPullRequestsService,
+    MyPrActionFilter,
+    MyPrQuery,
+    MyPrScope,
+    MyPullRequestsService,
+)
 from dev_workbench.services.session import LocalSessionService, SessionService
+
+_JSON_FORMAT_VERSION = 1
 
 TEMPLATES = Jinja2Templates(
     directory=str(Path(__file__).parent / "pages" / "components" / "templates")
@@ -200,6 +216,148 @@ def _bindable_port(port: int) -> int | None:
         except OSError:
             return None
     return port
+
+
+def default_cli_paths() -> tuple[Path, Path]:
+    """返回命令行使用的数据目录和配置文件。"""
+    return data_dir(), config_file()
+
+
+def query_my_prs_json(
+    *,
+    data_dir: Path,
+    config_path: Path | None = None,
+    database_path: Path | None = None,
+    scope: str = MyPrScope.ALL.value,
+    action: str | None = None,
+    viewer: Viewer | None = None,
+) -> str:
+    """只读打开本地库，经 MyPullRequestsService 输出 JSON。不执行同步。"""
+    assembled = _assemble_readonly(
+        data_dir=data_dir,
+        config_path=config_path,
+        database_path=database_path,
+        viewer=viewer,
+    )
+    try:
+        query = MyPrQuery(
+            scope=_scope(scope),
+            action=_action(action),
+        )
+        cards = assembled.my_prs.list(assembled.viewer, query)
+        payload = {
+            "format_version": _JSON_FORMAT_VERSION,
+            "items": [
+                {
+                    "repo": f"{card.ref.repo.owner}/{card.ref.repo.name}",
+                    "number": card.ref.number,
+                    "title": card.title,
+                    "url": https_url(card.url),
+                    "status": card.status,
+                    "turn": card.turn.value,
+                    "reasons": [reason.code for reason in card.reasons],
+                    "since": card.since.isoformat(),
+                    "updated_at": card.updated_at.isoformat(),
+                    "is_draft": card.is_draft,
+                    "head_sha": None if card.head_sha is None else str(card.head_sha),
+                    "needs_review_remind": card.needs_review_remind,
+                }
+                for card in cards
+            ],
+        }
+        return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    finally:
+        assembled.close()
+
+
+def render_push_handoff(
+    *,
+    data_dir: Path,
+    repo: str,
+    number: int,
+    config_path: Path | None = None,
+    database_path: Path | None = None,
+    viewer: Viewer | None = None,
+) -> str:
+    """只读打开本地库，生成推进我的 PR 交接文本。"""
+    assembled = _assemble_readonly(
+        data_dir=data_dir,
+        config_path=config_path,
+        database_path=database_path,
+        viewer=viewer,
+    )
+    try:
+        owner, name = repo.split("/", 1)
+        ref = ItemRef(
+            repo=RepoRef(forge="github", owner=owner, name=name),
+            kind=ItemKind.PULL_REQUEST,
+            number=number,
+        )
+        return assembled.handoff.render(assembled.viewer, ref, HandoffKind.PUSH_MY_PR)
+    except NotFoundError as err:
+        raise ValueError(str(err)) from err
+    finally:
+        assembled.close()
+
+
+@dataclass(frozen=True)
+class _ReadonlyApp:
+    my_prs: LocalMyPullRequestsService
+    handoff: LocalHandoffService
+    viewer: Viewer
+    database: ReadonlyDatabase
+
+    def close(self) -> None:
+        self.database.close()
+
+
+def _assemble_readonly(
+    *,
+    data_dir: Path,
+    config_path: Path | None,
+    database_path: Path | None,
+    viewer: Viewer | None,
+) -> _ReadonlyApp:
+    path = database_file() if database_path is None else database_path
+    try:
+        database = ReadonlyDatabase(path)
+    except DatabaseError as err:
+        raise FileNotFoundError(f"本地数据库不存在：{path}") from err
+    config = load_local_config(config_path)
+    catalog = ConfiguredCatalog(config)
+    clock = UtcClock()
+    items = SqliteWorkItemRepository(database)
+    resolved = (
+        viewer
+        or LocalSessionService(
+            GitHubGateway(clock=clock),
+            catalog,
+            _watched_paths(config, catalog),
+            _keywords(config, catalog),
+        ).current_viewer()
+    )
+    return _ReadonlyApp(
+        my_prs=LocalMyPullRequestsService(items, catalog, clock),
+        handoff=LocalHandoffService(items, catalog, clock),
+        viewer=resolved,
+        database=database,
+    )
+
+
+def _scope(value: str) -> MyPrScope:
+    try:
+        return MyPrScope(value)
+    except ValueError as err:
+        raise ValueError(f"unknown scope: {value}") from err
+
+
+def _action(value: str | None) -> MyPrActionFilter | None:
+    if value is None or value == "":
+        return None
+    try:
+        return MyPrActionFilter(value)
+    except ValueError as err:
+        raise ValueError(f"unknown action: {value}") from err
 
 
 def _open_existing(assembled: AssembledApp, *, open_browser: bool) -> int:

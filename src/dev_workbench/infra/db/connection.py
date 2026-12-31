@@ -68,6 +68,25 @@ def open_readonly(path: Path) -> sqlite3.Connection:
     return connection
 
 
+class ReadonlyDatabase(Database):
+    """只读连接。查询走只读打开，写入直接失败。"""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(path)
+        self._readonly = open_readonly(path)
+
+    def connect(self) -> sqlite3.Connection:
+        return self._readonly
+
+    @contextmanager
+    def immediate(self) -> Iterator[sqlite3.Connection]:
+        raise DatabaseError("readonly database cannot write")
+        yield self._readonly  # pragma: no cover
+
+    def close(self) -> None:
+        self._readonly.close()
+
+
 def _open_writable(path: Path) -> sqlite3.Connection:
     ensure_private_dir(path.parent)
     ensure_private_file(path)
