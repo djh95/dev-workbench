@@ -40,6 +40,7 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 不可变，按值比较，创建时校验：`ItemRef`（含平台、仓库、类型、编号）、`RepoRef`、`CommitSha`、`Account`、`Reason`、`Mention`、`UndoToken`。`CommitSha` 存为小写十六进制。`ItemRef.number` 必须是正整数，不接受布尔值。`RepoRef` 与 `Account` 的标识段不能为空，也不能以 `-` 开头；登录名还不能含空白或 `/`。跨模块时间必须带时区，并归一为 UTC。`Summary.is_private` 未知时按私有处理。
 需要区分「尚未获取」和「平台无法判断」的字段（如可合并状态），后者用显式的 `UNKNOWN` 表示；其余字段的 `None` 含义见 [interfaces](interfaces.md#通用约定)。
 `Checks` 负责在领域层维护 `PASSED ↔ FAILED` 终态翻转（`with_previous`），不把状态判断下沉到仓储。
+分块数据（`Summary`、`Files`、`Checks`、`Reviews`、`Activities`、`Links`、`ItemPatch`）是跨模块传递的不可变记录；`Activity` 作为分块记录随 `Activities` 落地。某块为 `None` 表示尚未获取。
 
 ## 领域策略
 
