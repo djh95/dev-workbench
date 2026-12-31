@@ -9,6 +9,7 @@ from dev_workbench.domain.memory import (
     MemorySyncStateRepository,
     MemoryWorkItemRepository,
 )
+from dev_workbench.domain.memory_tracking import MemoryTrackingRepository
 from dev_workbench.domain.ports import (
     AgentSessionRepository,
     Batch,
@@ -21,12 +22,15 @@ from dev_workbench.domain.ports import (
     SyncState,
     SyncStateRepository,
     SyncStatus,
+    TrackingRepository,
     UsageLog,
     WorkItemRepository,
 )
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.repo_policy import RepoPolicy, RepositoryCatalog
+from dev_workbench.domain.review_progress import ReviewProgress
 from dev_workbench.domain.usage_log import EmptyUsageLog
+from dev_workbench.domain.user_tracking import Snooze, UserTracking
 from dev_workbench.domain.viewer import Viewer
 from dev_workbench.domain.work_item import WorkItem
 
@@ -46,15 +50,20 @@ __all__ = [
     "ItemFilter",
     "MemoryAgentSessionRepository",
     "MemorySyncStateRepository",
+    "MemoryTrackingRepository",
     "MemoryWorkItemRepository",
     "PullRequest",
     "RepoPolicy",
     "RepositoryCatalog",
+    "ReviewProgress",
     "SearchQuery",
+    "Snooze",
     "SyncState",
     "SyncStateRepository",
     "SyncStatus",
+    "TrackingRepository",
     "UsageLog",
+    "UserTracking",
     "Viewer",
     "WorkItem",
     "WorkItemRepository",

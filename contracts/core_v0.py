@@ -19,17 +19,19 @@ from dev_workbench.domain import (
     Batch,
     ForgeGateway,
     Issue,  # noqa: F401  # C1 落地后草案改为从正式代码导入
-    PullRequest,
-    RepoPolicy,
+    PullRequest,  # noqa: F401  # 已落地，草案改为从正式代码导入
+    RepoPolicy,  # noqa: F401  # 已落地，草案改为从正式代码导入
     RepositoryCatalog,
+    ReviewProgress,  # noqa: F401  # B1 落地后草案改为从正式代码导入
     SyncStatus,
+    TrackingRepository,  # noqa: F401  # B1 落地后草案改为从正式代码导入
+    UserTracking,
     Viewer,
     WorkItem,
 )
 from dev_workbench.domain.shared import (
     ChangedFile,
     CheckState,
-    CommitSha,
     InvalidInputError,
     ItemPatch,
     ItemRef,
@@ -39,7 +41,6 @@ from dev_workbench.domain.shared import (
     Reason,
     RepoRef,
     ReviewMark,
-    ReviewStatus,
     ScopeName,
     Turn,
     UndoToken,
@@ -72,6 +73,8 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 # F7 已落地：SessionService、ItemCard、MyPrQuery、MyPullRequestsService。
 # A12 已落地：AgentSession、AgentSessionRepository。
 # C1 已落地：Issue。
+# B1 已落地：Snooze、UserTracking、ReviewProgress、TrackingRepository。从正式代码导入。
+# B12 尚未落地：ReviewRow、ReviewService、TrackingService。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
 
@@ -91,136 +94,11 @@ class RelevanceSignal(Protocol):
     def match(self, item: WorkItem, viewer: Viewer, ctx: RelevanceContext) -> Reason | None: ...
 
 
-# ---------- 个人状态 ----------
-
-
-@dataclass(frozen=True)
-class Snooze:
-    until: datetime | None  # None 表示等到有新动静
-    since: datetime
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "until", _optional_utc(self.until, "snooze.until"))
-        object.__setattr__(self, "since", _require_utc(self.since, "snooze.since"))
-
-
-@dataclass(frozen=True)
-class UserTracking:
-    """个人状态。收件箱忽略与检视队列忽略、关注与手动入队彼此独立。"""
-
-    owner_id: str
-    ref: ItemRef
-    seen_at: datetime | None = None
-    snooze: Snooze | None = None
-    inbox_dismissed_at: datetime | None = None
-    inbox_dismissed_while_draft: bool = (
-        False  # 草稿态隐藏；PR 转正后由 is_visible 在读取时判定为不再隐藏
-    )
-    review_dismissed_at: datetime | None = None
-    followed: bool = False  # 收件箱手动关注
-    review_pinned: bool = False  # 检视队列手动加入
-    review_mark: ReviewMark | None = None
-    marked_sha: CommitSha | None = None
-    marked_at: datetime | None = None
-    false_positives: tuple[str, ...] = ()  # 被标为「无关」的信号代码
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "seen_at", _optional_utc(self.seen_at, "tracking.seen_at"))
-        object.__setattr__(
-            self,
-            "inbox_dismissed_at",
-            _optional_utc(self.inbox_dismissed_at, "tracking.inbox_dismissed_at"),
-        )
-        object.__setattr__(
-            self,
-            "review_dismissed_at",
-            _optional_utc(self.review_dismissed_at, "tracking.review_dismissed_at"),
-        )
-        object.__setattr__(self, "marked_at", _optional_utc(self.marked_at, "tracking.marked_at"))
-
-    def mark_seen(self, at: datetime) -> UserTracking:
-        raise NotImplementedError
-
-    def snooze_until(self, until: datetime | None, since: datetime) -> UserTracking:
-        raise NotImplementedError
-
-    def dismiss_inbox(
-        self,
-        at: datetime,
-        irrelevant_signals: Sequence[str] = (),
-        *,
-        while_draft: bool = False,
-    ) -> UserTracking:
-        raise NotImplementedError
-
-    def restore_inbox(self) -> UserTracking:
-        """手动恢复被隐藏/忽略或延后的条目。"""
-        raise NotImplementedError
-
-    def dismiss_review(self, at: datetime) -> UserTracking:
-        raise NotImplementedError
-
-    def restore_review(self) -> UserTracking:
-        """手动恢复在检视队列中被忽略的条目。"""
-        raise NotImplementedError
-
-    def set_followed(self, on: bool) -> UserTracking:
-        raise NotImplementedError
-
-    def set_review_pinned(self, on: bool) -> UserTracking:
-        raise NotImplementedError
-
-    def set_review_mark(
-        self, mark: ReviewMark, head_sha: CommitSha | None, at: datetime
-    ) -> UserTracking:
-        raise NotImplementedError
-
-    def is_visible(self, item: WorkItem, viewer: Viewer, policy: RepoPolicy, now: datetime) -> bool:
-        raise NotImplementedError
-
-
-@dataclass(frozen=True)
-class ReviewProgress:
-    status: ReviewStatus
-    my_turn: bool
-    since: datetime
-    last_reviewed_sha: CommitSha | None = None
-    matched_files: tuple[ChangedFile, ...] = ()
-    possible_match: bool = False  # 文件列表不完整且未命中已知文件时为 True
-    syncing: bool = False  # 缺块时保持上次状态，并提示同步中
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "since", _require_utc(self.since, "review_progress.since"))
-
-    @classmethod
-    def of(
-        cls,
-        pr: PullRequest,
-        viewer: Viewer,
-        tracking: UserTracking,
-        policy: RepoPolicy,
-        now: datetime,
-        *,
-        previous: ReviewProgress | None = None,
-        scopes: frozenset[ScopeName] = frozenset(),
-    ) -> ReviewProgress | None:
-        """不在队列中时返回 None。reviews 未获取时用 previous 保持上次状态。"""
-        raise NotImplementedError
-
-
 # ---------- 基础设施接口 ----------
 # F4 已落地：Clock、Batch、ForgeGateway、SearchQuery、FetchResult、ItemFilter、WorkItemRepository。
 # A12 已落地：AgentSession、AgentSessionRepository。从 dev_workbench.domain 导入。
 # A9 已落地：UsageLog。从 dev_workbench.domain 导入。
-
-
-class TrackingRepository(Protocol):
-    def get(self, owner_id: str, ref: ItemRef) -> UserTracking:
-        """没有记录时返回默认值。"""
-        ...
-
-    def all(self, owner_id: str) -> Mapping[ItemRef, UserTracking]: ...
-    def save(self, tracking: UserTracking) -> None: ...
+# B1 已落地：TrackingRepository。从 dev_workbench.domain 导入。
 
 
 # ---------- 同步 ----------
