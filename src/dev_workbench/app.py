@@ -19,6 +19,7 @@ from dev_workbench.domain.shared.enums import ItemKind, ItemState
 from dev_workbench.domain.shared.parts import Fetched, ItemPatch, Summary
 from dev_workbench.domain.shared.values import Account, ItemRef, RepoRef
 from dev_workbench.infra.catalog import ConfiguredCatalog
+from dev_workbench.infra.clock import UtcClock
 from dev_workbench.infra.config import LocalConfig, load_local_config
 from dev_workbench.infra.instance_lock import InstanceLock
 from dev_workbench.infra.memory_forge import MemoryForgeGateway
@@ -26,8 +27,9 @@ from dev_workbench.infra.paths import config_file, data_dir, ensure_private_dir
 from dev_workbench.infra.session_key import SessionKeyStore
 from dev_workbench.pages.base import Page
 from dev_workbench.pages.copy import LAYOUT_COPY, text
+from dev_workbench.pages.my_prs import MyPrsPage
 from dev_workbench.pages.security import LoginCodes, attach_guard, current_csrf
-from dev_workbench.services.my_prs import FakeMyPullRequestsService, MyPullRequestsService
+from dev_workbench.services.my_prs import LocalMyPullRequestsService, MyPullRequestsService
 from dev_workbench.services.session import LocalSessionService, SessionService
 
 TEMPLATES = Jinja2Templates(
@@ -73,8 +75,10 @@ def assemble(
         _watched_paths(config, catalog),
         _keywords(config, catalog),
     )
-    my_prs = FakeMyPullRequestsService(items)
-    app = _build_web_app(data_dir, pages)
+    clock = UtcClock()
+    my_prs = LocalMyPullRequestsService(items, catalog, clock)
+    mounted = (MyPrsPage(my_prs, session, clock.now), *pages)
+    app = _build_web_app(data_dir, mounted)
     app.state.session_service = session
     app.state.my_prs = my_prs
     app.state.catalog = catalog

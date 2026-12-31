@@ -1,3 +1,5 @@
+"""我的 PR 列表：按阻塞原因筛选和排序。"""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -6,10 +8,28 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 
-from dev_workbench.domain.ports import ItemFilter, WorkItemRepository
-from dev_workbench.domain.shared.enums import ItemKind, Turn
+from dev_workbench.domain.ports import Clock, ItemFilter, WorkItemRepository
+from dev_workbench.domain.pull_request import PullRequest
+from dev_workbench.domain.repo_policy import RepositoryCatalog
+from dev_workbench.domain.shared.enums import ItemKind, ItemState, Part, Turn
 from dev_workbench.domain.shared.values import CommitSha, ItemRef, Reason, require_utc
 from dev_workbench.domain.viewer import Viewer
+
+_LIST_PARTS = frozenset({Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES})
+_NEEDS_ME = frozenset(
+    {
+        "conflict",
+        "awaiting_reply",
+        "ci_failed",
+        "needs_update",
+        "needs_ci_trigger",
+        "manual_check",
+    }
+)
+_WAITING_OTHERS = frozenset({"waiting_review", "waiting_maintainer", "mergeable"})
+_CODE_CHANGE = frozenset({"awaiting_reply", "ci_failed", "conflict", "needs_update"})
+_PENDING_VERIFY = frozenset({"needs_ci_trigger", "waiting_checks"})
+_NEED_REVIEW = frozenset({"waiting_review", "waiting_maintainer"})
 
 
 class MyPrScope(StrEnum):
@@ -59,32 +79,102 @@ class MyPullRequestsService(Protocol):
     def list(self, viewer: Viewer, query: MyPrQuery | None = None) -> Sequence[ItemCard]: ...
 
 
-class FakeMyPullRequestsService:
-    def __init__(self, items: WorkItemRepository) -> None:
+class LocalMyPullRequestsService:
+    """从缓存读取我创建的开放 PR，并按规格筛选排序。"""
+
+    def __init__(
+        self,
+        items: WorkItemRepository,
+        catalog: RepositoryCatalog,
+        clock: Clock,
+    ) -> None:
         self._items = items
+        self._catalog = catalog
+        self._clock = clock
 
     def list(self, viewer: Viewer, query: MyPrQuery | None = None) -> Sequence[ItemCard]:
         wanted = query or MyPrQuery()
+        if wanted.only_hidden:
+            return ()
+        now = self._clock.now()
         found = self._items.query(
-            ItemFilter(kind=ItemKind.PULL_REQUEST, authors=viewer.all_accounts)
+            ItemFilter(kind=ItemKind.PULL_REQUEST, authors=viewer.all_accounts),
+            parts=_LIST_PARTS,
         )
-        cards: list[ItemCard] = []
-        for item in found:
-            if item.summary.is_draft and not wanted.include_drafts:
-                continue
-            status = "draft" if item.summary.is_draft else "syncing"
-            cards.append(
-                ItemCard(
-                    ref=item.ref,
-                    title=item.summary.title,
-                    url=item.summary.url,
-                    status=status,
-                    turn=Turn.ME if item.summary.is_draft else Turn.NOBODY,
-                    reasons=(),
-                    since=item.summary.updated_at,
-                    updated_at=item.summary.updated_at,
-                    is_draft=item.summary.is_draft,
-                    head_sha=item.summary.head_sha,
-                )
-            )
+        cards = [
+            card
+            for item in found
+            if isinstance(item, PullRequest)
+            and (card := self._card(item, viewer, now)) is not None
+            and _matches(card, wanted, self._catalog, now)
+        ]
+        cards.sort(key=_sort_key)
         return tuple(cards)
+
+    def _card(self, pr: PullRequest, viewer: Viewer, now: datetime) -> ItemCard | None:
+        if pr.summary.state is not ItemState.OPEN:
+            return None
+        blockers = pr.blockers(viewer, self._catalog.policy(pr.ref.repo), now)
+        if not blockers:
+            return None
+        primary = blockers[0]
+        return ItemCard(
+            ref=pr.ref,
+            title=pr.summary.title,
+            url=pr.summary.url,
+            status=primary.reason.code,
+            turn=primary.turn,
+            reasons=tuple(blocker.reason for blocker in blockers),
+            since=primary.since,
+            updated_at=pr.summary.updated_at,
+            is_draft=pr.summary.is_draft,
+            head_sha=pr.summary.head_sha,
+        )
+
+
+def _matches(card: ItemCard, query: MyPrQuery, catalog: RepositoryCatalog, now: datetime) -> bool:
+    if card.is_draft and not query.include_drafts:
+        return False
+    if query.scope is MyPrScope.NEEDS_ME and card.status not in _NEEDS_ME:
+        return False
+    if query.scope is MyPrScope.WAITING_OTHERS and card.status not in _WAITING_OTHERS:
+        return False
+    if query.action is None:
+        return True
+    return _matches_action(card, query.action, catalog, now)
+
+
+def _matches_action(
+    card: ItemCard, action: MyPrActionFilter, catalog: RepositoryCatalog, now: datetime
+) -> bool:
+    codes = {reason.code for reason in card.reasons}
+    if action is MyPrActionFilter.CODE_CHANGE:
+        return bool(codes & _CODE_CHANGE)
+    if action is MyPrActionFilter.REPLY_COMMENT:
+        return "awaiting_reply" in codes
+    if action is MyPrActionFilter.CI_FAILED:
+        return "ci_failed" in codes
+    if action is MyPrActionFilter.CONFLICT_OR_BEHIND:
+        return bool(codes & {"conflict", "needs_update"})
+    if action is MyPrActionFilter.PENDING_VERIFY:
+        return card.status in _PENDING_VERIFY or bool(codes & _PENDING_VERIFY)
+    if action is MyPrActionFilter.NEED_REVIEW:
+        return card.status in _NEED_REVIEW
+    if action is MyPrActionFilter.NEED_MERGE:
+        return card.status == "mergeable"
+    if action is MyPrActionFilter.NEED_REVIEW_REMIND:
+        if card.status != "waiting_review":
+            return False
+        stale_after = catalog.policy(card.ref.repo).stale_review_after
+        return now - card.since >= stale_after
+    return False
+
+
+def _sort_key(card: ItemCard) -> tuple[int, datetime]:
+    if card.is_draft:
+        group = 2
+    elif card.turn is Turn.ME:
+        group = 0
+    else:
+        group = 1
+    return (group, card.since)
