@@ -10,16 +10,19 @@ from types import MappingProxyType
 
 from dev_workbench.infra.paths import config_file, ensure_private_dir
 
-# 本机 TOML 键、类型和默认值。会话相关键在 A12 补入。
-# repositories: list[{full_name: str, paths: list[str] = []}]，默认 []
+# 本机 TOML 键、类型和默认值。
+# repositories: list[{full_name: str, paths: list[str] = [], local_dir: str = "",
+#                     agent_entry: str = ""}]，默认 []
 # keywords.enabled: bool，默认 False
 # keywords.items: list[str]，默认 []
 # backup.enabled: bool，默认 False
+# agents.default_entry: str，默认 ""
 
-_TOP_LEVEL_KEYS = frozenset({"repositories", "keywords", "backup"})
-_REPOSITORY_KEYS = frozenset({"full_name", "paths"})
+_TOP_LEVEL_KEYS = frozenset({"repositories", "keywords", "backup", "agents"})
+_REPOSITORY_KEYS = frozenset({"full_name", "paths", "local_dir", "agent_entry"})
 _KEYWORDS_KEYS = frozenset({"enabled", "items"})
 _BACKUP_KEYS = frozenset({"enabled"})
+_AGENTS_KEYS = frozenset({"default_entry"})
 
 
 class ConfigError(Exception):
@@ -28,10 +31,12 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class RepositoryScope:
-    """一个已确认仓库及其关注路径。"""
+    """一个已确认仓库及其关注路径、本机目录和入口覆盖。"""
 
     full_name: str
     paths: tuple[str, ...]
+    local_dir: str = ""
+    agent_entry: str = ""
 
 
 @dataclass(frozen=True)
@@ -42,6 +47,7 @@ class LocalConfig:
     keywords_enabled: bool
     keywords: tuple[str, ...]
     backup_enabled: bool
+    default_entry: str
 
 
 def default_config() -> LocalConfig:
@@ -51,6 +57,7 @@ def default_config() -> LocalConfig:
         keywords_enabled=False,
         keywords=(),
         backup_enabled=False,
+        default_entry="",
     )
 
 
@@ -76,11 +83,16 @@ def parse_local_config(raw: Mapping[str, object]) -> LocalConfig:
     _reject_unknown(keywords_table, _KEYWORDS_KEYS, "keywords")
     backup_table = _as_table(raw.get("backup", {}), "backup")
     _reject_unknown(backup_table, _BACKUP_KEYS, "backup")
+    agents_table = _as_table(raw.get("agents", {}), "agents")
+    _reject_unknown(agents_table, _AGENTS_KEYS, "agents")
     return LocalConfig(
         repositories=repositories,
         keywords_enabled=_as_bool(keywords_table.get("enabled", False), "keywords.enabled"),
         keywords=_as_str_tuple(keywords_table.get("items", []), "keywords.items"),
         backup_enabled=_as_bool(backup_table.get("enabled", False), "backup.enabled"),
+        default_entry=_as_optional_str(
+            agents_table.get("default_entry", ""), "agents.default_entry"
+        ),
     )
 
 
@@ -104,7 +116,18 @@ def _parse_repositories(value: object) -> tuple[RepositoryScope, ...]:
             raise ConfigError(f"duplicate repository: {full_name}")
         seen.add(full_name)
         paths = _as_str_tuple(table.get("paths", []), f"repositories[{index}].paths")
-        parsed.append(RepositoryScope(full_name=full_name, paths=paths))
+        parsed.append(
+            RepositoryScope(
+                full_name=full_name,
+                paths=paths,
+                local_dir=_as_optional_str(
+                    table.get("local_dir", ""), f"repositories[{index}].local_dir"
+                ),
+                agent_entry=_as_optional_str(
+                    table.get("agent_entry", ""), f"repositories[{index}].agent_entry"
+                ),
+            )
+        )
     return tuple(parsed)
 
 
@@ -130,6 +153,12 @@ def _as_bool(value: object, label: str) -> bool:
 def _as_str(value: object, label: str) -> str:
     if not isinstance(value, str) or value.strip() == "":
         raise ConfigError(f"{label} must be a non-empty string")
+    return value
+
+
+def _as_optional_str(value: object, label: str) -> str:
+    if not isinstance(value, str):
+        raise ConfigError(f"{label} must be a string")
     return value
 
 

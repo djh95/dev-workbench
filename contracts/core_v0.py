@@ -71,6 +71,7 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 # F4 已落地：Clock、Batch、ForgeGateway、SearchQuery、FetchResult、ItemFilter、
 # WorkItemRepository、SyncState、SyncStatus、SyncStateRepository 及配套类型。
 # F7 已落地：SessionService、ItemCard、MyPrQuery、MyPullRequestsService。
+# A12 已落地：AgentSession、AgentSessionRepository。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
 
@@ -219,6 +220,7 @@ class ReviewProgress:
 
 # ---------- 基础设施接口 ----------
 # F4 已落地：Clock、Batch、ForgeGateway、SearchQuery、FetchResult、ItemFilter、WorkItemRepository。
+# A12 已落地：AgentSession、AgentSessionRepository。从 dev_workbench.domain 导入。
 
 
 class TrackingRepository(Protocol):

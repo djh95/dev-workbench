@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Protocol
 
+from dev_workbench.domain.agent_session import AgentSession
 from dev_workbench.domain.shared.enums import ItemKind, ItemState, Part, ScopeName
 from dev_workbench.domain.shared.parts import ItemPatch, Link, PartStamp
 from dev_workbench.domain.shared.values import Account, ItemRef, RepoRef, optional_utc
@@ -249,3 +250,28 @@ class SyncStateRepository(Protocol):
     def save(self, owner_id: str, scope: ScopeName, state: SyncState) -> None: ...
     def record(self, owner_id: str, status: SyncStatus) -> None: ...
     def statuses(self, owner_id: str) -> Sequence[SyncStatus]: ...
+
+
+class AgentSessionRepository(Protocol):
+    """条目会话绑定与仓库前缀 prompt。forget 不得删除这些个人数据。"""
+
+    def current(self, owner_id: str, ref: ItemRef) -> AgentSession | None:
+        """没有当前会话时返回 None。"""
+        ...
+
+    def history(self, owner_id: str, ref: ItemRef) -> Sequence[AgentSession]:
+        """含当前会话，按最后打开时间从新到旧。"""
+        ...
+
+    def save(self, session: AgentSession) -> None:
+        """按归属、条目、入口和会话 ID 幂等写入。
+        写入当前会话时，同一条目上其余会话改为非当前。"""
+        ...
+
+    def prefix_prompt(self, owner_id: str, repo: RepoRef) -> str:
+        """没有保存过时返回空字符串。"""
+        ...
+
+    def save_prefix_prompt(self, owner_id: str, repo: RepoRef, prompt: str) -> None:
+        """按归属和仓库保存一份前缀 prompt。空字符串表示清空。"""
+        ...
