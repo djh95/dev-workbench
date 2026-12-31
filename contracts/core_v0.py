@@ -221,6 +221,7 @@ class ReviewProgress:
 # ---------- 基础设施接口 ----------
 # F4 已落地：Clock、Batch、ForgeGateway、SearchQuery、FetchResult、ItemFilter、WorkItemRepository。
 # A12 已落地：AgentSession、AgentSessionRepository。从 dev_workbench.domain 导入。
+# A9 已落地：UsageLog。从 dev_workbench.domain 导入。
 
 
 class TrackingRepository(Protocol):
@@ -234,24 +235,6 @@ class TrackingRepository(Protocol):
 
 # ---------- 同步 ----------
 # F4 已落地：SyncState、SyncStatus、SyncStateRepository。
-
-
-class UsageLog(Protocol):
-    """本机指标记录。surface 为页面或分组标识（如 "my_prs"、"inbox:watch"）。"""
-
-    def record_visit(self, at: datetime) -> None: ...
-    def record_sync(self, status: SyncStatus) -> None: ...
-    def record_lag(self, scope: ScopeName, lag: timedelta) -> None: ...
-    def record_shown(self, ref: ItemRef, surface: str, at: datetime) -> None: ...
-    def record_irrelevant(
-        self,
-        ref: ItemRef,
-        surface: str,
-        signal_codes: Sequence[str],
-        at: datetime,
-    ) -> None: ...
-    def record_acted(self, ref: ItemRef, surface: str, wait: timedelta, at: datetime) -> None: ...
-    def export(self) -> str: ...
 
 
 @dataclass(frozen=True)

@@ -21,7 +21,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `SessionService`、`ItemCard`、`MyPrQuery`、`MyPullRequestsService`（协议与假实现） | F7 | F7、A6 | 页面、命令行 |
 | `SyncScope`、`ScopeBatch`、`SyncService` | A5 | A5、A10、B4、B8、C13 | 同步调度、页面、命令行 |
 | `HandoffService` | A8 | A8、B10 | 页面、命令行 |
-| `UsageLog`（含空实现） | A9 | A9（A7 接入） | 入口层、同步 |
+| `UsageLog`（含空实现） | A9 | A9 已落地；A7 接入 | 入口层、同步 |
 | `UserTracking`、`UndoToken`、`TrackingRepository`、`TrackingService`、`ReviewProgress`、`ReviewRow`、`ReviewService`（协议与假实现） | B1 | B1、B2、B5、B7 | 服务、页面、命令行 |
 | `RelevanceSignal`、`RelevanceContext` | C3 | C3 | 收件箱、诊断 |
 | `InboxSource`、`InboxService` | C5 | C5 | 收件箱、命令行 |

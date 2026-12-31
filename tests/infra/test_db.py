@@ -12,14 +12,14 @@ from dev_workbench.infra.db.migrate import MigrationError, apply_migrations
 def test_empty_database_upgrades(tmp_path: Path) -> None:
     database = Database(tmp_path / "workbench.sqlite")
     applied = apply_migrations(database)
-    assert applied == (5, 14, 15, 16, 17, 18)
+    assert applied == (5, 14, 15, 16, 17, 18, 19)
     again = apply_migrations(database)
     assert again == ()
     versions = [
         int(row["version"])
         for row in database.connect().execute("SELECT version FROM schema_migrations")
     ]
-    assert versions == [5, 14, 15, 16, 17, 18]
+    assert versions == [5, 14, 15, 16, 17, 18, 19]
 
 
 def test_migrator_accepts_noncontiguous_numbers(tmp_path: Path) -> None:
