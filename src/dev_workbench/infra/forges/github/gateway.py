@@ -1,5 +1,3 @@
-"""ForgeGateway 的 GitHub 实现。列表至少返回 SUMMARY。"""
-
 from __future__ import annotations
 
 import base64
@@ -26,10 +24,10 @@ from dev_workbench.infra.clock import UtcClock
 _SEARCH = (  # 字段对照 cli/cli api/query_builder.go（MIT）
     "query($q:String!,$cursor:String,$n:Int!){search(query:$q,type:ISSUE,first:$n,after:$cursor){"
     "issueCount pageInfo{hasNextPage endCursor} nodes{"
-    "... on PullRequest{number title body url isDraft updatedAt createdAt closedAt "
-    "author{login databaseId} repository{nameWithOwner isPrivate}}"
-    "... on Issue{number title body url updatedAt createdAt closedAt "
-    "author{login databaseId} repository{nameWithOwner isPrivate}}}} rateLimit{cost}}"
+    "... on PullRequest{number title body url isDraft merged state updatedAt createdAt closedAt "
+    "author{login databaseId __typename} repository{nameWithOwner isPrivate}}"
+    "... on Issue{number title body url state updatedAt createdAt closedAt "
+    "author{login databaseId __typename} repository{nameWithOwner isPrivate}}}} rateLimit{cost}}"
 )
 _PAGE = 50
 _CODEOWNERS = ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS")
@@ -156,7 +154,8 @@ class GitHubGateway:
             requests += 1
             try:
                 data = self._api.graphql(
-                    _SEARCH, {"q": query, "cursor": cursor, "n": self._page_size}
+                    _SEARCH,
+                    {"q": f"{query} sort:updated-desc", "cursor": cursor, "n": self._page_size},
                 )
                 break
             except RequestTooLargeError:
@@ -219,7 +218,7 @@ def _account(data: Mapping[str, object]) -> Account:
         "github",
         str(ident or ""),
         str(data.get("login") or ""),
-        str(data.get("type") or "") == "Bot",
+        str(data.get("type") or data.get("__typename") or "") == "Bot",
     )
 
 
@@ -260,6 +259,7 @@ def _summary(node: Mapping[str, object], private: bool | None) -> Summary:
         or node.get("closedAt")
     )
     merged = node.get("merged") or node.get("merged_at") or node.get("mergedAt")
+    merged = merged or str(node.get("state") or "").upper() == "MERGED"
     state = ItemState.MERGED if merged else ItemState.CLOSED if closed else ItemState.OPEN
     closed_at = node.get("closed_at") or node.get("closedAt")
     head = node.get("head")

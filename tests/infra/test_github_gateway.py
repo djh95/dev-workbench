@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from dev_workbench.domain.ports import SearchQuery
-from dev_workbench.domain.shared.enums import ItemKind
+from dev_workbench.domain.shared.enums import ItemKind, ItemState
 from dev_workbench.domain.shared.errors import (
     AuthExpiredError,
     CursorExpiredError,
@@ -82,6 +82,8 @@ def test_search_counts_cost_and_requests() -> None:
     assert batch.cost == 3
     assert batch.search_requests == 1
     assert scripted.calls[0][0][:4] == ["api", "--include", "-X", "POST"]
+    body = json.loads(scripted.calls[0][1] or "{}")
+    assert "sort:updated-desc" in body["variables"]["q"]
 
 
 def test_search_stops_when_page_is_older_than_since() -> None:
@@ -101,10 +103,12 @@ def test_search_stops_when_page_is_older_than_since() -> None:
             }
         ],
     )
-    gateway, _ = _gateway([_ok(payload)])
+    gateway, scripted = _gateway([_ok(payload)])
     batch = gateway.search(SearchQuery(updated_since=WHEN), None)
     assert batch.items
     assert batch.next_cursor is None
+    body = json.loads(scripted.calls[0][1] or "{}")
+    assert "sort:updated-desc" in body["variables"]["q"]
 
 
 def test_search_exposes_thousand_cap() -> None:
@@ -121,6 +125,61 @@ def test_authored_builds_open_query() -> None:
     body = json.loads(scripted.calls[0][1] or "{}")
     assert "author:me" in body["variables"]["q"]
     assert "is:open" in body["variables"]["q"]
+    assert "sort:updated-desc" in body["variables"]["q"]
+
+
+def test_authored_closed_marks_merged_pull_request() -> None:
+    payload = _search_payload(
+        nodes=[
+            {
+                "number": 2,
+                "title": "merged",
+                "body": "",
+                "url": "https://example.com/2",
+                "isDraft": False,
+                "merged": True,
+                "state": "MERGED",
+                "updatedAt": "2026-12-31T06:00:00Z",
+                "createdAt": "2026-12-30T06:00:00Z",
+                "closedAt": "2026-12-31T06:00:00Z",
+                "author": {"login": "me", "databaseId": 1, "__typename": "User"},
+                "repository": {"nameWithOwner": "octo/demo", "isPrivate": False},
+            }
+        ]
+    )
+    gateway, scripted = _gateway([_ok(payload)])
+    batch = gateway.authored(ME, ItemKind.PULL_REQUEST, frozenset({REPO}), WHEN, None)
+    assert batch.items[0].summary is not None
+    assert batch.items[0].summary.data.state == ItemState.MERGED
+    body = json.loads(scripted.calls[0][1] or "{}")
+    assert "is:closed" in body["variables"]["q"]
+    assert "merged" in body["query"]
+    assert "sort:updated-desc" in body["variables"]["q"]
+
+
+def test_search_marks_bot_author() -> None:
+    payload = _search_payload(
+        nodes=[
+            {
+                "number": 3,
+                "title": "bot",
+                "body": "",
+                "url": "https://example.com/3",
+                "isDraft": False,
+                "state": "OPEN",
+                "updatedAt": "2026-12-31T06:00:00Z",
+                "createdAt": "2026-12-31T06:00:00Z",
+                "author": {"login": "dependabot", "databaseId": 9, "__typename": "Bot"},
+                "repository": {"nameWithOwner": "octo/demo", "isPrivate": False},
+            }
+        ]
+    )
+    gateway, _ = _gateway([_ok(payload)])
+    batch = gateway.search(SearchQuery(kind=ItemKind.PULL_REQUEST), None)
+    assert batch.items[0].summary is not None
+    author = batch.items[0].summary.data.author
+    assert author is not None
+    assert author.is_bot is True
 
 
 @pytest.mark.parametrize(
