@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from dev_workbench.domain.ports import Involvement, SearchQuery
 from dev_workbench.domain.shared import (
     Account,
@@ -14,6 +16,7 @@ from dev_workbench.domain.shared import (
     RepoRef,
     Summary,
 )
+from dev_workbench.domain.shared.errors import CursorExpiredError
 from dev_workbench.infra.memory_forge import MemoryForgeGateway
 
 REPO = RepoRef(forge="github", owner="octo", name="demo")
@@ -25,6 +28,8 @@ OTHER = Account(forge="github", id="2", login="other")
 OPEN = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1)
 CLOSED = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=2)
 FOREIGN = ItemRef(repo=OTHER_REPO, kind=ItemKind.PULL_REQUEST, number=3)
+SECOND = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=4)
+OTHER_FORGE = Account(forge="gitlab", id="1", login="me")
 
 
 def _summary(**overrides: object) -> Summary:
@@ -54,7 +59,7 @@ def _gateway() -> MemoryForgeGateway:
             OPEN,
             files=Fetched(Files(files=(ChangedFile("a.py", 1, 0),)), WHEN),
         ),
-        involvements={ME.id: frozenset({Involvement.MENTIONED})},
+        involvements={ME: frozenset({Involvement.MENTIONED})},
     )
     gateway.put_item(
         _patch(
@@ -89,12 +94,28 @@ def test_resolve_account_and_current_account() -> None:
 
 def test_authored_lists_open_items_and_pages() -> None:
     gateway = _gateway()
+    gateway.put_item(
+        _patch(SECOND, summary=Fetched(_summary(title="second", updated_at=LATER), LATER))
+    )
     first = gateway.authored(ME, ItemKind.PULL_REQUEST, frozenset(), None, None)
-    assert [patch.ref for patch in first.items] == [OPEN]
-    assert first.next_cursor is None
+    assert [patch.ref for patch in first.items] == [SECOND]
+    assert first.next_cursor is not None
     assert first.items[0].summary is not None
+    second = gateway.authored(ME, ItemKind.PULL_REQUEST, frozenset(), None, first.next_cursor)
+    assert [patch.ref for patch in second.items] == [OPEN]
+    assert second.next_cursor is None
     closed = gateway.authored(ME, ItemKind.PULL_REQUEST, frozenset({REPO}), LATER, None)
     assert [patch.ref for patch in closed.items] == [CLOSED]
+    other_forge = gateway.authored(OTHER_FORGE, ItemKind.PULL_REQUEST, frozenset(), None, None)
+    assert other_forge.items == ()
+
+
+def test_expired_cursor_is_rejected() -> None:
+    gateway = _gateway()
+    with pytest.raises(CursorExpiredError):
+        gateway.authored(ME, ItemKind.PULL_REQUEST, frozenset(), None, "nope")
+    with pytest.raises(CursorExpiredError):
+        gateway.search(SearchQuery(), "99")
 
 
 def test_search_open_items_counts_requests_and_stops_before_since() -> None:
@@ -103,10 +124,14 @@ def test_search_open_items_counts_requests_and_stops_before_since() -> None:
     assert [patch.ref for patch in found.items] == [OPEN]
     assert found.search_requests == 1
     assert found.cost == 1
+    newer = gateway.search(SearchQuery(updated_since=WHEN), None)
+    assert [patch.ref for patch in newer.items] == [OPEN]
     stopped = gateway.search(SearchQuery(updated_since=LATER), None)
-    assert stopped.items == ()
+    assert stopped.items
     assert stopped.next_cursor is None
     assert stopped.search_requests == 1
+    other_forge = gateway.search(SearchQuery(involves=OTHER_FORGE), None)
+    assert other_forge.items == ()
 
 
 def test_updated_in_repo_returns_requested_parts() -> None:

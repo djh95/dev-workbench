@@ -32,7 +32,9 @@ class MemoryForgeGateway:
     _gone: set[ItemRef] = field(default_factory=set)
     _inaccessible: set[ItemRef] = field(default_factory=set)
     _codeowners: dict[RepoRef, str] = field(default_factory=dict)
-    _involvements: dict[tuple[ItemRef, str], frozenset[Involvement]] = field(default_factory=dict)
+    _involvements: dict[tuple[ItemRef, Account], frozenset[Involvement]] = field(
+        default_factory=dict
+    )
 
     def __post_init__(self) -> None:
         if self.page_size < 1:
@@ -46,7 +48,7 @@ class MemoryForgeGateway:
         self,
         patch: ItemPatch,
         *,
-        involvements: dict[str, frozenset[Involvement]] | None = None,
+        involvements: dict[Account, frozenset[Involvement]] | None = None,
     ) -> None:
         if patch.summary is None:
             raise InvalidInputError("stored item requires SUMMARY")
@@ -55,8 +57,8 @@ class MemoryForgeGateway:
         self._inaccessible.discard(patch.ref)
         if involvements is None:
             return
-        for account_id, how in involvements.items():
-            self._involvements[(patch.ref, account_id)] = how
+        for account, how in involvements.items():
+            self._involvements[(patch.ref, account)] = how
 
     def mark_gone(self, ref: ItemRef) -> None:
         self._items.pop(ref, None)
@@ -152,7 +154,7 @@ class MemoryForgeGateway:
             return False
         if query.involves is None:
             return True
-        how = self._involvements.get((patch.ref, query.involves.id), frozenset())
+        how = self._involvements.get((patch.ref, query.involves), frozenset())
         if query.how is None:
             return bool(how)
         return query.how in how
@@ -169,20 +171,14 @@ class MemoryForgeGateway:
         ordered = sorted(patches, key=lambda patch: _summary(patch).updated_at, reverse=True)
         start = _cursor_index(cursor, len(ordered))
         window = ordered[start : start + self.page_size]
+        nxt = start + len(window)
+        next_cursor = str(nxt) if nxt < len(ordered) else None
         if (
             stop_before is not None
             and window
             and all(_summary(patch).updated_at < stop_before for patch in window)
         ):
-            return Batch(
-                items=(),
-                next_cursor=None,
-                total_count=len(ordered),
-                cost=1,
-                search_requests=1 if search else 0,
-            )
-        nxt = start + len(window)
-        next_cursor = str(nxt) if nxt < len(ordered) else None
+            next_cursor = None
         return Batch(
             items=tuple(_project(patch, parts) for patch in window),
             next_cursor=next_cursor,
@@ -210,7 +206,7 @@ def _authored_match(
         return False
     if repos and patch.ref.repo not in repos:
         return False
-    if summary.author is None or summary.author.id != account.id:
+    if summary.author != account:
         return False
     if closed_since is None:
         return summary.state == ItemState.OPEN
