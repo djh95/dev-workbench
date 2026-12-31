@@ -20,14 +20,17 @@ from dev_workbench.domain.ports import (
     SyncState,
     SyncStateRepository,
     SyncStatus,
+    UsageLog,
     WorkItemRepository,
 )
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.repo_policy import RepoPolicy, RepositoryCatalog
+from dev_workbench.domain.usage_log import EmptyUsageLog
 from dev_workbench.domain.viewer import Viewer
 from dev_workbench.domain.work_item import WorkItem
 
 __all__ = [
+    "EmptyUsageLog",
     "AgentSession",
     "AgentSessionRepository",
     "Batch",
@@ -49,6 +52,7 @@ __all__ = [
     "SyncState",
     "SyncStateRepository",
     "SyncStatus",
+    "UsageLog",
     "Viewer",
     "WorkItem",
     "WorkItemRepository",
