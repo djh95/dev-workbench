@@ -68,7 +68,7 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 - F4 定义上述仓储、平台与时钟接口及配套类型；内存假实现分别由 F10、F11 落地。F10 的内存仓储、同步状态和固定时钟假实现放在领域层；读取系统时钟的实现放在基础设施层。F11 的 `ForgeGateway` 内存假实现放在基础设施层。
 - `NotificationChannel`：投递通知（M6）。
 - 配置与备份对象见 [storage-sync](specs/storage-sync.md)；自定义视图见 [views](specs/views.md)；账号关联见 [account-links](specs/account-links.md)。
-- 本机 TOML 由 `LocalConfig` 加载；SQLite 连接与迁移在基础设施层，不进入领域判断。
+- 本机 TOML 由 `LocalConfig` 加载；SQLite 连接与迁移在基础设施层，不进入领域判断。F7 由配置构建 `RepositoryCatalog`。
 
 接口按用例需要定义，不做通用的万能仓储。仓储和平台接口同时服务于测试替身与并行开发。
 

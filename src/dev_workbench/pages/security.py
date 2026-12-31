@@ -26,21 +26,24 @@ TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "components" /
 class LoginCodes:
     """一次性登录码。兑换成功后立即失效。"""
 
-    def __init__(self) -> None:
-        self._codes: set[str] = set()
+    def __init__(self, store_dir: Path) -> None:
+        self._store_dir = store_dir
         self._lock = threading.Lock()
 
     def issue(self) -> str:
         code = secrets.token_urlsafe(24)
         with self._lock:
-            self._codes.add(code)
+            (self._store_dir / code).write_text("", encoding="utf-8")
         return code
 
     def consume(self, code: str) -> bool:
         with self._lock:
-            if code not in self._codes:
+            if not code or "/" in code or "\\" in code or code in {".", ".."}:
                 return False
-            self._codes.remove(code)
+            path = self._store_dir / code
+            if not path.is_file():
+                return False
+            path.unlink()
             return True
 
 
