@@ -30,8 +30,6 @@ from dev_workbench.domain import (
     WorkItem,
 )
 from dev_workbench.domain.shared import (
-    ChangedFile,
-    CheckState,
     InvalidInputError,
     ItemPatch,
     ItemRef,
@@ -40,12 +38,12 @@ from dev_workbench.domain.shared import (
     PartStamp,
     Reason,
     RepoRef,
-    ReviewMark,
     ScopeName,
     Turn,
-    UndoToken,
 )
 from dev_workbench.services.my_prs import ItemCard
+from dev_workbench.services.review import ReviewRow, ReviewService  # noqa: F401
+from dev_workbench.services.tracking import TrackingService  # noqa: F401
 
 
 def _freeze_map[K, V](value: Mapping[K, V]) -> Mapping[K, V]:
@@ -74,7 +72,7 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 # A12 已落地：AgentSession、AgentSessionRepository。
 # C1 已落地：Issue。
 # B1 已落地：Snooze、UserTracking、ReviewProgress、TrackingRepository。从正式代码导入。
-# B12 尚未落地：ReviewRow、ReviewService、TrackingService。
+# B12 已落地：ReviewRow、ReviewService、TrackingService。从正式代码导入。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
 
@@ -131,16 +129,6 @@ class SyncScope(Protocol):
 
 
 # ---------- 应用服务（供页面和命令行使用） ----------
-
-
-@dataclass(frozen=True)
-class ReviewRow:
-    card: ItemCard
-    matched_files: tuple[ChangedFile, ...]
-    files_complete: bool
-    checks: CheckState | None
-    review_mark: ReviewMark | None = None
-    large_change: bool = False
 
 
 class InboxGroup(StrEnum):
@@ -209,12 +197,6 @@ class HandoffKind(StrEnum):
     REVIEW_PR = "review_pr"
 
 
-class ReviewService(Protocol):
-    def queue(
-        self, viewer: Viewer, only_mine: bool = True, include_drafts: bool = False
-    ) -> Sequence[ReviewRow]: ...
-
-
 class InboxService(Protocol):
     def inbox(self, viewer: Viewer, only_hidden: bool = False) -> Sequence[InboxEntry]: ...
 
@@ -232,34 +214,6 @@ class DiagnosisService(Protocol):
 
 class HandoffService(Protocol):
     def render(self, viewer: Viewer, ref: ItemRef, kind: HandoffKind) -> str: ...
-
-
-class TrackingService(Protocol):
-    """每个修改都返回服务端颁发的撤销令牌，供无状态 HTTP 请求撤销。"""
-
-    def mark_seen(self, viewer: Viewer, ref: ItemRef) -> UndoToken: ...
-    def snooze(self, viewer: Viewer, ref: ItemRef, until: datetime | None) -> UndoToken: ...
-    def dismiss_inbox(
-        self,
-        viewer: Viewer,
-        ref: ItemRef,
-        irrelevant_signals: Sequence[str] = (),
-    ) -> UndoToken:
-        """若当前条目为草稿 PR，自动记录草稿态隐藏以便转正时自动恢复。"""
-        ...
-
-    def restore_inbox(self, viewer: Viewer, ref: ItemRef) -> UndoToken:
-        """从已隐藏/已忽略或已延后状态手动恢复条目。"""
-        ...
-
-    def dismiss_review(self, viewer: Viewer, ref: ItemRef) -> UndoToken: ...
-    def restore_review(self, viewer: Viewer, ref: ItemRef) -> UndoToken: ...
-    def follow(self, viewer: Viewer, ref: ItemRef, on: bool) -> UndoToken: ...
-    def pin_review(self, viewer: Viewer, ref: ItemRef, on: bool) -> UndoToken: ...
-    def mark_review(self, viewer: Viewer, ref: ItemRef, mark: ReviewMark) -> UndoToken: ...
-    def undo(self, viewer: Viewer, token: UndoToken) -> None:
-        """令牌不存在、已过期或归属与 viewer 不符时抛 InvalidInputError。"""
-        ...
 
 
 class SyncService(Protocol):
