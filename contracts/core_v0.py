@@ -45,6 +45,7 @@ from dev_workbench.domain.shared import (
     Turn,
     UndoToken,
 )
+from dev_workbench.services.my_prs import ItemCard
 
 
 def _freeze_map[K, V](value: Mapping[K, V]) -> Mapping[K, V]:
@@ -69,6 +70,7 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 # F3 已落地：Viewer、RepoPolicy、RepositoryCatalog、Blocker、BlockerRule。
 # F4 已落地：Clock、Batch、ForgeGateway、SearchQuery、FetchResult、ItemFilter、
 # WorkItemRepository、SyncState、SyncStatus、SyncStateRepository 及配套类型。
+# F7 已落地：SessionService、ItemCard、MyPrQuery、MyPullRequestsService。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
 
@@ -279,24 +281,6 @@ class SyncScope(Protocol):
 
 
 @dataclass(frozen=True)
-class ItemCard:
-    ref: ItemRef
-    title: str
-    url: str
-    status: str  # 稳定状态码
-    turn: Turn
-    reasons: tuple[Reason, ...]
-    since: datetime
-    updated_at: datetime
-    is_draft: bool = False
-    head_sha: CommitSha | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "since", _require_utc(self.since, "card.since"))
-        object.__setattr__(self, "updated_at", _require_utc(self.updated_at, "card.updated_at"))
-
-
-@dataclass(frozen=True)
 class ReviewRow:
     card: ItemCard
     matched_files: tuple[ChangedFile, ...]
@@ -370,43 +354,6 @@ class Diagnosis:
 class HandoffKind(StrEnum):
     PUSH_MY_PR = "push_my_pr"
     REVIEW_PR = "review_pr"
-
-
-class SessionService(Protocol):
-    def current_viewer(self) -> Viewer: ...
-
-
-class MyPrScope(StrEnum):
-    """我的 PR 顶层筛选。"""
-
-    ALL = "all"
-    NEEDS_ME = "needs_me"
-    WAITING_OTHERS = "waiting_others"
-
-
-class MyPrActionFilter(StrEnum):
-    """我的 PR 按动作细筛，与 my-prs 规格中的阻塞原因对应。"""
-
-    CODE_CHANGE = "code_change"  # 改代码总桶：回复评论、CI 失败、冲突/需更新
-    REPLY_COMMENT = "reply_comment"  # 回复评论改代码
-    CI_FAILED = "ci_failed"  # CI 失败改代码
-    CONFLICT_OR_BEHIND = "conflict_or_behind"  # 冲突 / 需更新分支
-    PENDING_VERIFY = "pending_verify"  # 待验证：需触发 CI、检查中
-    NEED_REVIEW = "need_review"  # 找人检视：等评审、等维护者
-    NEED_REVIEW_REMIND = "need_review_remind"  # 找人检视（超时需催办）
-    NEED_MERGE = "need_merge"  # 找人合入：可合入
-
-
-@dataclass(frozen=True)
-class MyPrQuery:
-    scope: MyPrScope = MyPrScope.ALL
-    action: MyPrActionFilter | None = None
-    include_drafts: bool = True
-    only_hidden: bool = False
-
-
-class MyPullRequestsService(Protocol):
-    def list(self, viewer: Viewer, query: MyPrQuery | None = None) -> Sequence[ItemCard]: ...
 
 
 class ReviewService(Protocol):
