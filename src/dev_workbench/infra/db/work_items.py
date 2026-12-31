@@ -1,4 +1,4 @@
-"""WorkItemRepository 的 SQLite 实现：写入、读取、戳记与遗忘。"""
+"""WorkItemRepository 的 SQLite 实现。"""
 
 from __future__ import annotations
 
@@ -7,8 +7,9 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from types import MappingProxyType
 
+from dev_workbench.domain.ports import ItemFilter
 from dev_workbench.domain.pull_request import PullRequest
-from dev_workbench.domain.shared.enums import ItemKind, Part
+from dev_workbench.domain.shared.enums import ItemKind, Part, ScopeName
 from dev_workbench.domain.shared.errors import InvalidInputError
 from dev_workbench.domain.shared.parts import (
     Activities,
@@ -26,6 +27,14 @@ from dev_workbench.domain.shared.values import CommitSha, ItemRef
 from dev_workbench.domain.work_item import WorkItem
 from dev_workbench.infra.db.connection import Database
 from dev_workbench.infra.db.part_codec import dump_part, load_part
+from dev_workbench.infra.db.work_item_query import (
+    add_scope_members,
+    forget_scope_members,
+    load_scopes,
+    purge_closed_items,
+    purge_stale_file_parts,
+    query_items,
+)
 
 _HEAD_PARTS = frozenset({Part.FILES, Part.CHECKS})
 _DETAIL_PARTS = (Part.FILES, Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES, Part.LINKS)
@@ -57,7 +66,7 @@ WHERE forge = ? AND owner = ? AND name = ? AND kind = ? AND number = ?
 
 
 class SqliteWorkItemRepository:
-    """条目缓存。A3 只落地 apply / get / stamps / forget。"""
+    """条目缓存。A15 补齐查询与清理；索引和范围提交留给 A17。"""
 
     def __init__(self, database: Database) -> None:
         self._database = database
@@ -99,6 +108,22 @@ class SqliteWorkItemRepository:
         with self._database.immediate() as connection:
             for ref in refs:
                 connection.execute(_DELETE_ITEM, _key(ref))
+                forget_scope_members(connection, ref)
+
+    def query(self, flt: ItemFilter, parts: frozenset[Part] | None = None) -> Sequence[WorkItem]:
+        return query_items(self, flt, parts)
+
+    def add_to_scope(self, scope: ScopeName, refs: frozenset[ItemRef]) -> None:
+        add_scope_members(self._database, scope, refs)
+
+    def scopes_of(self, ref: ItemRef) -> frozenset[ScopeName]:
+        return load_scopes(self._database, ref)
+
+    def purge_closed(self, before: datetime, keep: frozenset[ItemRef]) -> int:
+        return purge_closed_items(self, before, keep)
+
+    def purge_stale_files(self, before: datetime, keep: frozenset[ItemRef]) -> int:
+        return purge_stale_file_parts(self._database, before, keep)
 
     def _apply_one(self, connection: sqlite3.Connection, patch: ItemPatch) -> None:
         row = connection.execute(_SELECT_ITEM, _key(patch.ref)).fetchone()
