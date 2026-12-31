@@ -105,6 +105,14 @@ def test_missing_part_is_syncing_and_skips_definite_codes(missing: str) -> None:
     assert syncing.turn == Turn.NOBODY
 
 
+@pytest.mark.parametrize("missing", ["checks", "reviews", "activities"])
+def test_draft_with_missing_part_keeps_draft_and_syncing(missing: str) -> None:
+    pr = _ready(summary=_summary(is_draft=True), **{missing: None})
+    codes = _codes(pr)
+    assert codes[0] == "draft"
+    assert "syncing" in codes
+
+
 def test_conflict_when_platform_reports_conflict() -> None:
     pr = _ready(checks=Checks(state=CheckState.PASSED, mergeable=Mergeable.CONFLICT))
     assert "conflict" in _codes(pr)
