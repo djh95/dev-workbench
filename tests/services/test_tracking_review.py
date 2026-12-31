@@ -124,10 +124,13 @@ def test_follow_pin_and_mark_review() -> None:
 
 
 def test_undo_rejects_other_viewer() -> None:
-    service, _repo = _tracking_service()
+    service, repo = _tracking_service()
     token = service.snooze(VIEWER, _ref(), None)
     with pytest.raises(InvalidInputError):
         service.undo(OTHER_VIEWER, token)
+    assert repo.get("1", _ref()).snooze is not None
+    service.undo(VIEWER, token)
+    assert repo.get("1", _ref()).snooze is None
 
 
 def test_missing_item_raises_not_found() -> None:

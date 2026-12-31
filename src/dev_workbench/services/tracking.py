@@ -106,9 +106,10 @@ class MemoryTrackingService:
         )
 
     def undo(self, viewer: Viewer, token: UndoToken) -> None:
-        stored = self._undos.pop(token.value, None)
+        stored = self._undos.get(token.value)
         if stored is None or stored[0] != viewer.owner_id:
             raise InvalidInputError("undo token is missing or does not belong to this viewer")
+        del self._undos[token.value]
         self._tracking.save(stored[1])
 
     def _require_item(self, ref: ItemRef) -> WorkItem:
