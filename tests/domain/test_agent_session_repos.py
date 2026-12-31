@@ -69,6 +69,17 @@ def test_reopen_returns_same_session_id(repo: AgentSessionRepository) -> None:
     assert repo.current("42", REF) == current
 
 
+def test_sqlite_reopen_after_close_returns_same_session_id(tmp_path: Path) -> None:
+    path = tmp_path / "workbench.sqlite"
+    database = Database(path)
+    apply_migrations(database)
+    SqliteAgentSessionRepository(database).save(_session())
+    database.close()
+    restored = SqliteAgentSessionRepository(Database(path)).current("42", REF)
+    assert restored is not None
+    assert restored.session_id == "sess-1"
+
+
 def test_items_do_not_share_sessions(repo: AgentSessionRepository) -> None:
     repo.save(_session())
     repo.save(_session(ref=OTHER, session_id="sess-2"))
