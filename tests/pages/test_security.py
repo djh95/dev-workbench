@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -57,6 +58,38 @@ def test_login_code_is_one_time_and_sets_strict_cookie(tmp_path: Path) -> None:
     assert "SameSite=strict" in cookie
     second = client.get(f"/login?code={code}", follow_redirects=False)
     assert second.status_code == 401
+
+
+def test_login_keeps_same_site_next(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    client = _client(app)
+    code = app.state.issue_login_code()
+    response = client.get(
+        "/login", params={"code": code, "next": "/my-prs"}, follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/my-prs"
+
+
+@pytest.mark.parametrize(
+    "next_value",
+    [
+        "/\\evil.example",
+        "//evil.example",
+        "https://evil.example",
+        "\\evil.example",
+        "/\\\\evil.example",
+    ],
+)
+def test_login_rejects_offsite_next(tmp_path: Path, next_value: str) -> None:
+    app = _app(tmp_path)
+    client = _client(app)
+    code = app.state.issue_login_code()
+    response = client.get(
+        "/login", params={"code": code, "next": next_value}, follow_redirects=False
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
 
 
 def test_login_rejects_non_get(tmp_path: Path) -> None:

@@ -73,6 +73,19 @@ def attach_guard(
         return response
 
 
+def _safe_next_path(target: str) -> str:
+    """只允许本站相对路径；会离开本站的写法回到首页。"""
+
+    if "\\" in target or "://" in target:
+        return "/"
+    if not target.startswith("/") or target.startswith("//"):
+        return "/"
+    parsed = urlparse(target)
+    if parsed.scheme or parsed.netloc:
+        return "/"
+    return target
+
+
 def _host_allowed(host_header: str, allowed_hosts: frozenset[str]) -> bool:
     host = host_header.split("%", 1)[0]
     hostname = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
@@ -83,9 +96,7 @@ def _exchange_login_code(request: Request, login_codes: LoginCodes, signing_key:
     code = request.query_params.get("code", "")
     if not login_codes.consume(code):
         return _login_required(request)
-    target = request.query_params.get("next", "/")
-    if not target.startswith("/") or target.startswith("//"):
-        target = "/"
+    target = _safe_next_path(request.query_params.get("next", "/"))
     response = RedirectResponse(target, status_code=303)
     token = secrets.token_urlsafe(32)
     response.set_cookie(
