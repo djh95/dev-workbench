@@ -1,0 +1,26 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 2,
+      "pageInfo": {"hasNextPage": true, "endCursor": "page-2"},
+      "nodes": [
+        {
+          "number": 4,
+          "title": "alias draft",
+          "body": "from alias",
+          "url": "https://example.com/4",
+          "isDraft": true,
+          "merged": false,
+          "state": "OPEN",
+          "updatedAt": "2026-12-31T07:00:00Z",
+          "createdAt": "2026-12-31T06:30:00Z",
+          "closedAt": null,
+          "headRefOid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "author": {"login": "alias", "databaseId": 8, "__typename": "User"},
+          "repository": {"nameWithOwner": "octo/demo", "isPrivate": true}
+        }
+      ]
+    },
+    "rateLimit": {"cost": 1}
+  }
+}

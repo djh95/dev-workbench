@@ -12,12 +12,13 @@ from dev_workbench.domain.shared.errors import (
     ForgeUnavailableError,
     RateLimitedError,
 )
-from dev_workbench.domain.shared.values import Account, ItemRef, RepoRef
+from dev_workbench.domain.shared.values import Account, CommitSha, ItemRef, RepoRef
 from dev_workbench.infra.forges.github.gateway import GhApi, GhResult, GitHubGateway
 
 REPO = RepoRef(forge="github", owner="octo", name="demo")
 WHEN = datetime(2026, 12, 31, 6, 0, tzinfo=UTC)
 ME = Account(forge="github", id="1", login="me")
+ALIAS = Account(forge="github", id="8", login="alias")
 
 
 class _Scripted:
@@ -157,6 +158,40 @@ def test_authored_closed_marks_merged_pull_request() -> None:
     assert "is:closed" in body["variables"]["q"]
     assert "merged" in body["query"]
     assert "sort:updated-desc" in body["variables"]["q"]
+
+
+def _fixture(name: str) -> str:
+    return Path(__file__).with_name("fixtures").joinpath(name).read_text()
+
+
+def test_authored_maps_alias_pull_requests_and_pages() -> None:
+    gateway, scripted = _gateway(
+        [
+            GhResult(status=200, headers={}, body=_fixture("github_authored_prs.json")),
+            GhResult(status=200, headers={}, body=_fixture("github_authored_prs_page2.json")),
+        ]
+    )
+    first = gateway.authored(ALIAS, ItemKind.PULL_REQUEST, frozenset({REPO}), None, None)
+    assert [patch.ref.number for patch in first.items] == [4]
+    assert first.next_cursor == "page-2"
+    summary = first.items[0].summary
+    assert summary is not None
+    assert summary.data.author == ALIAS
+    assert summary.data.is_draft is True
+    assert summary.data.is_private is True
+    assert summary.data.head_sha == CommitSha("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+    assert first.items[0].files is None
+    body = json.loads(scripted.calls[0][1] or "{}")
+    assert "author:alias" in body["variables"]["q"]
+    assert "is:pr" in body["variables"]["q"]
+    assert "repo:octo/demo" in body["variables"]["q"]
+    second = gateway.authored(
+        ALIAS, ItemKind.PULL_REQUEST, frozenset({REPO}), None, first.next_cursor
+    )
+    assert [patch.ref.number for patch in second.items] == [1]
+    assert second.next_cursor is None
+    assert second.items[0].summary is not None
+    assert second.items[0].summary.data.author == ME
 
 
 def test_search_marks_bot_author() -> None:
@@ -333,10 +368,6 @@ def test_fetch_maps_reviews_and_incomplete_activities() -> None:
     assert patch.activities is not None
     assert patch.activities.data.complete is False
     assert patch.activities.data.items[0].body == "ping"
-
-
-def _fixture(name: str) -> str:
-    return Path(__file__).with_name("fixtures").joinpath(name).read_text()
 
 
 def test_fetch_continues_check_pages_and_maps_failed_status() -> None:

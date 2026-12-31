@@ -65,7 +65,7 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 - `ModelClient`：只读、无工具、固定结构化输出的模型调用接口（M3 首个实现为 GitHub Models 免费额度）。
 - `UserRepository`（M4）、`DeliveryRepository`（M6）
 - `ForgeGateway`：读取平台数据并返回分块补丁 `ItemPatch`，由仓储合成实体。写能力是单独的 `ForgeWriter`（M6）。
-- F4 定义上述仓储、平台与时钟接口及配套类型；内存假实现分别由 F10、F11 落地。F10 的内存仓储、同步状态和固定时钟假实现放在领域层；读取系统时钟的实现放在基础设施层。A3 在基础设施层落地条目缓存的 SQLite 写入与读取；A15 补齐查询与清理；A17 补齐索引与范围成员；同步状态由 A16 补齐。F11 的 `ForgeGateway` 内存假实现放在基础设施层。A1 的 GitHub 客户端也放在基础设施层。A11 的按块 `fetch` 映射放在同一 GitHub 适配目录。A12 落地 `AgentSession` 与 `AgentSessionRepository`：内存假实现放在领域层，SQLite 实现放在基础设施层；同一条目同时只有一个当前会话，`forget` 不删会话绑定和前缀 prompt。
+- F4 定义上述仓储、平台与时钟接口及配套类型；内存假实现分别由 F10、F11 落地。F10 的内存仓储、同步状态和固定时钟假实现放在领域层；读取系统时钟的实现放在基础设施层。A3 在基础设施层落地条目缓存的 SQLite 写入与读取；A15 补齐查询与清理；A17 补齐索引与范围成员；同步状态由 A16 补齐。F11 的 `ForgeGateway` 内存假实现放在基础设施层。A1 的 GitHub 客户端也放在基础设施层。A11 的按块 `fetch` 映射、A2 的我创建的 PR 列表映射都放在同一 GitHub 适配目录。A12 落地 `AgentSession` 与 `AgentSessionRepository`：内存假实现放在领域层，SQLite 实现放在基础设施层；同一条目同时只有一个当前会话，`forget` 不删会话绑定和前缀 prompt。
 - `SyncScope`、`ScopeBatch`、`SyncService` 由 A5 在应用层落地。各来源实现 `SyncScope`；`SyncService` 负责一轮同步、断点与状态。
 - `NotificationChannel`：投递通知（M6）。
 - 配置与备份对象见 [storage-sync](specs/storage-sync.md)；自定义视图见 [views](specs/views.md)；账号关联见 [account-links](specs/account-links.md)。

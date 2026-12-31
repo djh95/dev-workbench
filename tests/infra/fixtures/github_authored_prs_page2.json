@@ -1,0 +1,26 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 2,
+      "pageInfo": {"hasNextPage": false, "endCursor": null},
+      "nodes": [
+        {
+          "number": 1,
+          "title": "hello",
+          "body": "world",
+          "url": "https://example.com/1",
+          "isDraft": false,
+          "merged": false,
+          "state": "OPEN",
+          "updatedAt": "2026-12-31T06:00:00Z",
+          "createdAt": "2026-12-31T06:00:00Z",
+          "closedAt": null,
+          "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "author": {"login": "me", "databaseId": 1, "__typename": "User"},
+          "repository": {"nameWithOwner": "octo/demo", "isPrivate": false}
+        }
+      ]
+    },
+    "rateLimit": {"cost": 1}
+  }
+}
