@@ -77,7 +77,7 @@ GitHub ID：<数字 ID>
 ## 主 Agent 与指令
 
 持续工作的 Agent 分为一个主 Agent 和若干执行 Agent。人类贡献者仍可按 [tasks](tasks.md) 自行认领，不必报到。
-两者的工作说明见 [lead](agents/lead.md) 和 [worker](agents/worker.md)。派发、超时和同行审查见 [dispatch](agents/dispatch.md)。
+两者的工作说明见 [lead](agents/lead.md) 和 [worker](agents/worker.md)。启动提示词见 [start](agents/start.md)。派发、超时和同行审查见 [dispatch](agents/dispatch.md)。
 
 ### 主 Agent
 
