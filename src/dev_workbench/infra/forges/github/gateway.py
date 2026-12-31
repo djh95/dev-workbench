@@ -26,7 +26,7 @@ _SEARCH = (  # 字段对照 cli/cli api/query_builder.go（MIT）
     "query($q:String!,$cursor:String,$n:Int!){search(query:$q,type:ISSUE,first:$n,after:$cursor){"
     "issueCount pageInfo{hasNextPage endCursor} nodes{"
     "... on PullRequest{number title body url isDraft merged state updatedAt createdAt closedAt "
-    "author{login databaseId __typename} repository{nameWithOwner isPrivate}}"
+    "headRefOid author{login databaseId __typename} repository{nameWithOwner isPrivate}}"
     "... on Issue{number title body url state updatedAt createdAt closedAt "
     "author{login databaseId __typename} repository{nameWithOwner isPrivate}}}} rateLimit{cost}}"
 )
@@ -245,7 +245,6 @@ def _summary(node: Mapping[str, object], private: bool | None) -> Summary:
     merged = merged or str(node.get("state") or "").upper() == "MERGED"
     state = ItemState.MERGED if merged else ItemState.CLOSED if closed else ItemState.OPEN
     closed_at = node.get("closed_at") or node.get("closedAt")
-    head = node.get("head")
     return Summary(
         title=str(node.get("title") or ""),
         body=str(node.get("body") or ""),
@@ -256,11 +255,17 @@ def _summary(node: Mapping[str, object], private: bool | None) -> Summary:
         updated_at=_time(node.get("updated_at") or node.get("updatedAt")),
         closed_at=None if closed_at in {None, ""} else _time(closed_at),
         is_draft=bool(node.get("draft") or node.get("isDraft")),
-        head_sha=CommitSha(str(head["sha"]))
-        if isinstance(head, dict) and isinstance(head.get("sha"), str)
-        else None,
+        head_sha=_head_sha(node),
         is_private=UNKNOWN if private is None else private,
     )
+
+
+def _head_sha(node: Mapping[str, object]) -> CommitSha | None:
+    head = node.get("head")
+    if isinstance(head, dict) and isinstance(head.get("sha"), str) and head["sha"]:
+        return CommitSha(str(head["sha"]))
+    oid = node.get("headRefOid")
+    return CommitSha(str(oid)) if isinstance(oid, str) and oid else None
 
 
 def _time(value: object) -> datetime:
