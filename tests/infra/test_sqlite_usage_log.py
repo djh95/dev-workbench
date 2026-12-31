@@ -35,6 +35,8 @@ def test_sqlite_usage_log_exports_local_metrics(tmp_path: Path) -> None:
     log.record_shown(SECOND, "inbox:watch", WHEN)
     log.record_shown(FIRST, "inbox:watch", LATER)
     log.record_irrelevant(FIRST, "inbox:watch", ("mention",), WHEN)
+    unseen = ItemRef(REPO, ItemKind.PULL_REQUEST, 3)
+    log.record_irrelevant(unseen, "inbox:watch", ("mention",), WHEN)
     log.record_acted(FIRST, "my_prs", timedelta(seconds=30), WHEN)
     payload = json.loads(log.export())
     assert payload["visit_days"] == 2

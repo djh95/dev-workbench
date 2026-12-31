@@ -37,6 +37,11 @@ def test_empty_usage_log_exports_blank_metrics() -> None:
             0.2,
         ),
         ({"inbox:watch": frozenset()}, {"inbox:watch": frozenset({"a"})}, None),
+        (
+            {"inbox:watch": frozenset({"a", "b"})},
+            {"inbox:watch": frozenset({"a", "c"})},
+            0.5,
+        ),
         ({}, {}, None),
     ],
 )
@@ -49,7 +54,11 @@ def test_noise_uses_shown_count_as_denominator(
     if not shown and not irrelevant:
         assert payload["noise"] == {}
         return
-    assert payload["noise"]["inbox:watch"]["ratio"] == ratio
+    noise = payload["noise"]["inbox:watch"]
+    assert noise["ratio"] == ratio
+    if "c" in irrelevant.get("inbox:watch", frozenset()):
+        assert noise["irrelevant"] == 1
+        assert noise["shown"] == 2
 
 
 def test_empty_usage_log_rejects_naive_time_and_negative_wait() -> None:

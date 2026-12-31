@@ -69,8 +69,9 @@ def format_export(
     noise: dict[str, dict[str, float | int | None]] = {}
     surfaces = sorted(set(shown) | set(irrelevant))
     for surface in surfaces:
-        shown_count = len(shown.get(surface, frozenset()))
-        irrelevant_count = len(irrelevant.get(surface, frozenset()))
+        shown_items = shown.get(surface, frozenset())
+        shown_count = len(shown_items)
+        irrelevant_count = len(irrelevant.get(surface, frozenset()) & shown_items)
         noise[surface] = {
             "irrelevant": irrelevant_count,
             "shown": shown_count,
