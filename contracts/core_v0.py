@@ -15,12 +15,10 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Protocol
 
+from dev_workbench.domain import PullRequest, WorkItem
 from dev_workbench.domain.shared import (
     Account,
-    Activities,
-    Activity,
     ChangedFile,
-    Checks,
     CheckState,
     CommitSha,
     Files,
@@ -31,18 +29,13 @@ from dev_workbench.domain.shared import (
     ItemRef,
     ItemState,
     Link,
-    Links,
-    Mention,
     Part,
     PartStamp,
     Reason,
     RepoRef,
-    Review,
     ReviewMark,
-    Reviews,
     ReviewStatus,
     ScopeName,
-    Summary,
     Turn,
     UndoToken,
 )
@@ -66,7 +59,7 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
     return _require_utc(value, label)
 
 
-# F8 已落地：错误、枚举与值对象。F9 已落地：分块数据。
+# F8 已落地：错误、枚举与值对象。F9 已落地：分块数据。F2 已落地：WorkItem、PullRequest。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
 
@@ -141,60 +134,12 @@ class Blocker:
 
 
 @dataclass(frozen=True)
-class WorkItem(ABC):
-    """各块为 None 表示尚未获取。"""
-
-    ref: ItemRef
-    summary: Summary
-    activities: Activities | None = None
-    links: Links | None = None
-
-    @property
-    @abstractmethod
-    def kind(self) -> ItemKind: ...
-
-    def involves(self, viewer: Viewer) -> bool:
-        raise NotImplementedError
-
-    def last_mention(self, viewer: Viewer, policy: RepoPolicy) -> Mention | None:
-        """最近一次人类 @ 我的位置（含正文、评论、评审和线程回复）。"""
-        raise NotImplementedError
-
-    def last_human_activity(self, policy: RepoPolicy) -> Activity | None:
-        raise NotImplementedError
-
-
-@dataclass(frozen=True)
 class Issue(WorkItem):
     @property
     def kind(self) -> ItemKind:
         return ItemKind.ISSUE
 
     def classify(self, policy: RepoPolicy) -> IssueType:
-        raise NotImplementedError
-
-
-@dataclass(frozen=True)
-class PullRequest(WorkItem):
-    files: Files | None = None
-    checks: Checks | None = None
-    reviews: Reviews | None = None
-
-    @property
-    def kind(self) -> ItemKind:
-        return ItemKind.PULL_REQUEST
-
-    def blockers(
-        self,
-        viewer: Viewer,
-        policy: RepoPolicy,
-        rules: Sequence[BlockerRule],
-        now: datetime,
-    ) -> tuple[Blocker, ...]:
-        """按 rules 的顺序返回命中项，至少一条。"""
-        raise NotImplementedError
-
-    def reviews_by(self, viewer: Viewer) -> tuple[Review, ...]:
         raise NotImplementedError
 
 
