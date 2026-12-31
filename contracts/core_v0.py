@@ -30,8 +30,6 @@ from dev_workbench.domain.shared import (
     CheckState,
     CommitSha,
     InvalidInputError,
-    IssueType,
-    ItemKind,
     ItemPatch,
     ItemRef,
     ItemState,
@@ -72,18 +70,9 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 # WorkItemRepository、SyncState、SyncStatus、SyncStateRepository 及配套类型。
 # F7 已落地：SessionService、ItemCard、MyPrQuery、MyPullRequestsService。
 # A12 已落地：AgentSession、AgentSessionRepository。
+# C1 已落地：Issue。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
-
-
-@dataclass(frozen=True)
-class Issue(WorkItem):
-    @property
-    def kind(self) -> ItemKind:
-        return ItemKind.ISSUE
-
-    def classify(self, policy: RepoPolicy) -> IssueType:
-        raise NotImplementedError
 
 
 @dataclass(frozen=True)

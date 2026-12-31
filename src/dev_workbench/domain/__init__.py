@@ -2,6 +2,7 @@
 
 from dev_workbench.domain.agent_session import AgentSession
 from dev_workbench.domain.blocker import Blocker, BlockerRule
+from dev_workbench.domain.issue import Issue
 from dev_workbench.domain.memory import (
     FrozenClock,
     MemoryAgentSessionRepository,
@@ -41,6 +42,7 @@ __all__ = [
     "ForgeGateway",
     "FrozenClock",
     "Involvement",
+    "Issue",
     "ItemFilter",
     "MemoryAgentSessionRepository",
     "MemorySyncStateRepository",
