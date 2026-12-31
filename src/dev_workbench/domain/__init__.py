@@ -5,7 +5,6 @@ from dev_workbench.domain.memory import (
     FrozenClock,
     MemorySyncStateRepository,
     MemoryWorkItemRepository,
-    UtcClock,
 )
 from dev_workbench.domain.ports import (
     Batch,
@@ -44,7 +43,6 @@ __all__ = [
     "SyncState",
     "SyncStateRepository",
     "SyncStatus",
-    "UtcClock",
     "Viewer",
     "WorkItem",
     "WorkItemRepository",

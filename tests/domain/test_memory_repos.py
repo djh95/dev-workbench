@@ -8,7 +8,6 @@ from dev_workbench.domain import (
     PullRequest,
     SyncState,
     SyncStatus,
-    UtcClock,
 )
 from dev_workbench.domain.shared import (
     UNKNOWN,
@@ -61,14 +60,11 @@ def _patch(ref: ItemRef = REF, **parts: object) -> ItemPatch:
     return ItemPatch(ref=ref, **parts)  # type: ignore[arg-type]
 
 
-def test_utc_clock_returns_aware_utc() -> None:
-    now = UtcClock().now()
+def test_frozen_clock_returns_given_utc() -> None:
+    now = FrozenClock(WHEN).now()
+    assert now == WHEN
     assert now.tzinfo is not None
     assert now.utcoffset() == timedelta(0)
-
-
-def test_frozen_clock_returns_given_utc() -> None:
-    assert FrozenClock(WHEN).now() == WHEN
 
 
 def test_sync_state_is_separated_by_owner() -> None:
@@ -82,6 +78,23 @@ def test_sync_state_is_separated_by_owner() -> None:
     assert repo.load("c", ScopeName.AUTHORED) == SyncState()
     assert [status.fetched for status in repo.statuses("a")] == [1]
     assert [status.fetched for status in repo.statuses("b")] == [2]
+
+
+def test_apply_is_atomic_when_later_patch_fails() -> None:
+    repo = MemoryWorkItemRepository()
+    try:
+        repo.apply(
+            (
+                _patch(summary=Fetched(_summary(), WHEN, HEAD)),
+                _patch(OTHER, files=Fetched(Files(files=()), WHEN, HEAD)),
+            )
+        )
+    except InvalidInputError as err:
+        assert "SUMMARY" in str(err)
+    else:
+        raise AssertionError("expected InvalidInputError")
+    assert repo.get(REF) is None
+    assert repo.get(OTHER) is None
 
 
 def test_new_item_requires_summary() -> None:

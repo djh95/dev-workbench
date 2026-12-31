@@ -1,10 +1,11 @@
-"""仓储与时钟的内存假实现，供契约测试和并行开发使用。"""
+"""仓储与固定时钟的内存假实现，供契约测试和并行开发使用。"""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from types import MappingProxyType
 
 from dev_workbench.domain.ports import ItemFilter, SyncState, SyncStatus
@@ -37,13 +38,6 @@ from dev_workbench.domain.work_item import WorkItem
 _HEAD_PARTS = frozenset({Part.FILES, Part.CHECKS})
 
 
-class UtcClock:
-    """返回当前 UTC 时间。"""
-
-    def now(self) -> datetime:
-        return datetime.now(UTC)
-
-
 class FrozenClock:
     """返回固定的 UTC 时间。"""
 
@@ -74,8 +68,15 @@ class MemoryWorkItemRepository:
     _staged: dict[tuple[ScopeName, str], set[ItemRef]] = field(default_factory=dict)
 
     def apply(self, patches: Sequence[ItemPatch]) -> None:
-        for patch in patches:
-            self._apply_one(patch)
+        items = {ref: copy(stored) for ref, stored in self._items.items()}
+        edges = set(self._edges)
+        try:
+            for patch in patches:
+                self._apply_one(patch)
+        except Exception:
+            self._items = items
+            self._edges = edges
+            raise
 
     def get(self, ref: ItemRef, parts: frozenset[Part] | None = None) -> WorkItem | None:
         stored = self._items.get(ref)
