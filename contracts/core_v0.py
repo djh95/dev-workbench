@@ -16,14 +16,16 @@ from types import MappingProxyType
 from typing import Protocol
 
 from dev_workbench.domain import (
+    Batch,
+    ForgeGateway,
     PullRequest,
     RepoPolicy,
     RepositoryCatalog,
+    SyncStatus,
     Viewer,
     WorkItem,
 )
 from dev_workbench.domain.shared import (
-    Account,
     ChangedFile,
     CheckState,
     CommitSha,
@@ -33,7 +35,6 @@ from dev_workbench.domain.shared import (
     ItemPatch,
     ItemRef,
     ItemState,
-    Link,
     Part,
     PartStamp,
     Reason,
@@ -66,6 +67,8 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 
 # F8 已落地：错误、枚举与值对象。F9 已落地：分块数据。F2 已落地：WorkItem、PullRequest。
 # F3 已落地：Viewer、RepoPolicy、RepositoryCatalog、Blocker、BlockerRule。
+# F4 已落地：Clock、Batch、ForgeGateway、SearchQuery、FetchResult、ItemFilter、
+# WorkItemRepository、SyncState、SyncStatus、SyncStateRepository 及配套类型。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
 
@@ -213,176 +216,7 @@ class ReviewProgress:
 
 
 # ---------- 基础设施接口 ----------
-
-
-class Clock(Protocol):
-    def now(self) -> datetime:
-        """必须返回带时区的 UTC。"""
-        ...
-
-
-@dataclass(frozen=True)
-class Batch[T]:
-    items: tuple[T, ...]
-    next_cursor: str | None  # None 表示已到末尾
-    total_count: int | None = None  # 平台可提供时填写，用于进度显示
-    cost: int = 0  # 主限流消耗（GraphQL 点数或 REST 次数）；搜索消耗的点数计入此处
-    search_requests: int = 0  # 本批实际发出的搜索请求次数，含重试；非搜索调用为 0
-
-
-class ForgeGateway(Protocol):
-    def current_account(self) -> Account: ...
-
-    def resolve_account(self, login: str) -> Account | None:
-        """将配置中的账号登录名解析为带稳定 ID 的 Account。"""
-        ...
-
-    def authored(
-        self,
-        account: Account,
-        kind: ItemKind,
-        repos: frozenset[RepoRef],
-        closed_since: datetime | None,
-        cursor: str | None,
-    ) -> Batch[ItemPatch]:
-        """closed_since 为 None 时列出开放条目，否则列出该时刻后关闭或合并的条目。
-        repos 为空表示不限仓库。"""
-        ...
-
-    def search(self, query: SearchQuery, cursor: str | None) -> Batch[ItemPatch]:
-        """只搜索开放条目。
-        传入 updated_since 时，结果全部早于它之后即结束，next_cursor 为 None。"""
-        ...
-
-    def updated_in_repo(
-        self,
-        repo: RepoRef,
-        kind: ItemKind,
-        since: datetime | None,
-        cursor: str | None,
-        parts: frozenset[Part] = frozenset({Part.SUMMARY}),
-    ) -> Batch[ItemPatch]:
-        """按更新时间倒序。since 为 None 时只列开放条目，否则也含之后关闭的条目。
-        parts 至少包含 SUMMARY，路径扫描可传 {SUMMARY, FILES} 以单次批量拉取。
-        传入 since 时，批次内条目全部早于它即结束，next_cursor 为 None，不要求翻到末尾。"""
-        ...
-
-    def fetch(self, refs: Sequence[ItemRef], parts: frozenset[Part]) -> FetchResult: ...
-
-    def codeowners(self, repo: RepoRef) -> str | None: ...
-
-
-class Involvement(StrEnum):
-    PARTICIPATED = "participated"
-    MENTIONED = "mentioned"
-    ASSIGNED = "assigned"
-    REVIEW_REQUESTED = "review_requested"
-
-
-@dataclass(frozen=True)
-class SearchQuery:
-    involves: Account | None = None
-    how: Involvement | None = None  # 单种参与方式；需要多种时由调用方拆分查询
-    repo: RepoRef | None = None
-    kind: ItemKind | None = None
-    keyword: str | None = None
-    updated_since: datetime | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self, "updated_since", _optional_utc(self.updated_since, "search.updated_since")
-        )
-
-
-@dataclass(frozen=True)
-class FetchResult:
-    patches: tuple[ItemPatch, ...]
-    gone: tuple[ItemRef, ...] = ()  # 确认已删除或转移；仅凭平台未找到不能归入此处
-    inaccessible: tuple[ItemRef, ...] = ()  # 无权访问或无法确认；保留缓存并告警，不得 forget
-    cost: int = 0  # 主限流消耗
-
-
-@dataclass(frozen=True)
-class ItemFilter:
-    repos: frozenset[RepoRef] = frozenset()  # 空表示不限
-    kind: ItemKind | None = None
-    states: frozenset[ItemState] = frozenset({ItemState.OPEN})
-    scope: ScopeName | None = None
-    authors: frozenset[Account] = frozenset()  # 空表示不限，支持 me + aliases
-    closed_since: datetime | None = None
-    mergeable_unknown_only: bool = False
-    missing_parts: frozenset[Part] = frozenset()
-    pending_checks_only: bool = False
-    stale_parts: frozenset[Part] = frozenset()  # 与 stale_before 一起使用；空表示不按过期筛
-    stale_before: datetime | None = None  # stale_parts 中任一块的 fetched_at 早于此则入选
-    outdated_parts: frozenset[Part] = frozenset()  # 摘要 updated_at 晚于该块 fetched_at 则入选
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self, "closed_since", _optional_utc(self.closed_since, "filter.closed_since")
-        )
-        object.__setattr__(
-            self, "stale_before", _optional_utc(self.stale_before, "filter.stale_before")
-        )
-
-
-class WorkItemRepository(Protocol):
-    def apply(self, patches: Sequence[ItemPatch]) -> None:
-        """原子、幂等；逐块比较 fetched_at，旧数据不覆盖新数据。
-        新条目必须带 SUMMARY，否则抛 InvalidInputError。
-        LINKS 写入独立有向边表，不要求对端条目已存在。
-        FILES 与 CHECKS 归属于头提交：头提交改变后旧块保留，
-        但不得覆盖与当前摘要头提交一致的块。"""
-        ...
-
-    def get(self, ref: ItemRef, parts: frozenset[Part] | None = None) -> WorkItem | None:
-        """parts 为 None 时加载全部已有块；否则仅加载 SUMMARY 与指定块。
-        头提交落后于当前摘要的 FILES、CHECKS 按 None 返回，stamps 仍可查到。"""
-        ...
-
-    def stamps(self, refs: Sequence[ItemRef]) -> Mapping[ItemRef, Mapping[Part, PartStamp]]: ...
-
-    def forget(self, refs: Sequence[ItemRef]) -> None:
-        """仅删除条目缓存与索引，不得删除 UserTracking 等个人数据。"""
-        ...
-
-    def query(self, flt: ItemFilter, parts: frozenset[Part] | None = None) -> Sequence[WorkItem]:
-        """按块加载和头提交规则与 get 相同。"""
-        ...
-
-    def find_open_by_files(
-        self,
-        repo: RepoRef,
-        paths: frozenset[str],
-        exclude: ItemRef | None = None,
-        limit: int = 5,
-    ) -> Sequence[WorkItem]:
-        """利用文件路径索引表查询改了相同文件的开放 PR。
-        头提交落后于当前摘要的文件索引不参与命中。"""
-        ...
-
-    def links_of(self, ref: ItemRef) -> tuple[Link, ...]:
-        """返回以 ref 为 source 或 target 的全部有向边。"""
-        ...
-
-    def add_to_scope(self, scope: ScopeName, refs: frozenset[ItemRef]) -> None: ...
-
-    def stage_scope_members(self, scope: ScopeName, run_id: str, refs: frozenset[ItemRef]) -> None:
-        """全量轮次每批追加暂存成员，避免整包序列化 O(N^2) 写放大。"""
-        ...
-
-    def commit_scope_run(self, scope: ScopeName, run_id: str) -> frozenset[ItemRef]:
-        """原子地用该 run_id 的暂存成员替换 scope 成员，并清理该来源的全部暂存行。
-        返回上一轮在该来源中、本轮已不在成员里的条目，供详情刷新复核。"""
-        ...
-
-    def scopes_of(self, ref: ItemRef) -> frozenset[ScopeName]: ...
-
-    def purge_closed(self, before: datetime, keep: frozenset[ItemRef]) -> int: ...
-
-    def purge_stale_files(self, before: datetime, keep: frozenset[ItemRef]) -> int:
-        """清理超过保留期且不在 keep 中的文件列表块。"""
-        ...
+# F4 已落地：Clock、Batch、ForgeGateway、SearchQuery、FetchResult、ItemFilter、WorkItemRepository。
 
 
 class TrackingRepository(Protocol):
@@ -395,46 +229,7 @@ class TrackingRepository(Protocol):
 
 
 # ---------- 同步 ----------
-
-
-@dataclass(frozen=True)
-class SyncState:
-    watermark: datetime | None = None
-    resume_cursor: str | None = None
-    run_id: str | None = None  # 全量轮次暂存成员标识
-    run_started_at: datetime | None = None
-    last_reconciled_at: datetime | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "watermark", _optional_utc(self.watermark, "sync.watermark"))
-        object.__setattr__(
-            self, "run_started_at", _optional_utc(self.run_started_at, "sync.run_started_at")
-        )
-        object.__setattr__(
-            self,
-            "last_reconciled_at",
-            _optional_utc(self.last_reconciled_at, "sync.last_reconciled_at"),
-        )
-
-
-@dataclass(frozen=True)
-class SyncStatus:
-    scope: ScopeName
-    last_success_at: datetime | None
-    duration: timedelta | None = None
-    fetched: int = 0
-    progress_total: int | None = None  # 平台可提供时填写；None 表示未知
-    cost: int = 0  # 主限流消耗
-    search_requests: int = 0  # 搜索请求次数，有单独的每分钟限额
-    error_code: str | None = None  # 成功时为 None
-    retry_at: datetime | None = None
-    running: bool = False
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self, "last_success_at", _optional_utc(self.last_success_at, "status.last_success_at")
-        )
-        object.__setattr__(self, "retry_at", _optional_utc(self.retry_at, "status.retry_at"))
+# F4 已落地：SyncState、SyncStatus、SyncStateRepository。
 
 
 class UsageLog(Protocol):
@@ -453,13 +248,6 @@ class UsageLog(Protocol):
     ) -> None: ...
     def record_acted(self, ref: ItemRef, surface: str, wait: timedelta, at: datetime) -> None: ...
     def export(self) -> str: ...
-
-
-class SyncStateRepository(Protocol):
-    def load(self, owner_id: str, scope: ScopeName) -> SyncState: ...
-    def save(self, owner_id: str, scope: ScopeName, state: SyncState) -> None: ...
-    def record(self, owner_id: str, status: SyncStatus) -> None: ...
-    def statuses(self, owner_id: str) -> Sequence[SyncStatus]: ...
 
 
 @dataclass(frozen=True)
