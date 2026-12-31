@@ -65,7 +65,7 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 - `ModelClient`：只读、无工具、固定结构化输出的模型调用接口（M3 首个实现为 GitHub Models 免费额度）。
 - `UserRepository`（M4）、`DeliveryRepository`（M6）
 - `ForgeGateway`：读取平台数据并返回分块补丁 `ItemPatch`，由仓储合成实体。写能力是单独的 `ForgeWriter`（M6）。
-- F4 定义上述仓储、平台与时钟接口及配套类型；内存假实现分别由 F10、F11 落地。F10 的内存仓储、同步状态和固定时钟假实现放在领域层；读取系统时钟的实现放在基础设施层。A3 在基础设施层落地条目缓存的 SQLite 写入与读取；查询、索引和同步状态由 A15、A16 补齐。F11 的 `ForgeGateway` 内存假实现放在基础设施层。
+- F4 定义上述仓储、平台与时钟接口及配套类型；内存假实现分别由 F10、F11 落地。F10 的内存仓储、同步状态和固定时钟假实现放在领域层；读取系统时钟的实现放在基础设施层。A3 在基础设施层落地条目缓存的 SQLite 写入与读取；查询、索引和同步状态由 A15、A16 补齐。F11 的 `ForgeGateway` 内存假实现放在基础设施层。A1 的 GitHub 客户端也放在基础设施层。
 - `NotificationChannel`：投递通知（M6）。
 - 配置与备份对象见 [storage-sync](specs/storage-sync.md)；自定义视图见 [views](specs/views.md)；账号关联见 [account-links](specs/account-links.md)。
 - 本机 TOML 由 `LocalConfig` 加载；SQLite 连接与迁移在基础设施层，不进入领域判断。F7 由配置构建 `RepositoryCatalog`。

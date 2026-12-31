@@ -1,0 +1,218 @@
+import json
+from datetime import UTC, datetime
+
+import pytest
+
+from dev_workbench.domain.ports import SearchQuery
+from dev_workbench.domain.shared.enums import ItemKind
+from dev_workbench.domain.shared.errors import (
+    AuthExpiredError,
+    CursorExpiredError,
+    RateLimitedError,
+)
+from dev_workbench.domain.shared.values import Account, ItemRef, RepoRef
+from dev_workbench.infra.forges.github.gateway import GhApi, GhResult, GitHubGateway
+
+REPO = RepoRef(forge="github", owner="octo", name="demo")
+WHEN = datetime(2026, 12, 31, 6, 0, tzinfo=UTC)
+ME = Account(forge="github", id="1", login="me")
+
+
+class _Scripted:
+    def __init__(self, replies: list[GhResult | Exception]) -> None:
+        self.replies = replies
+        self.calls: list[tuple[list[str], str | None]] = []
+
+    def __call__(self, args: list[str], stdin: str | None) -> GhResult:
+        self.calls.append((args, stdin))
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def _ok(body: object, status: int = 200, headers: dict[str, str] | None = None) -> GhResult:
+    return GhResult(status=status, headers=headers or {}, body=json.dumps(body))
+
+
+def _gateway(replies: list[GhResult | Exception]) -> tuple[GitHubGateway, _Scripted]:
+    scripted = _Scripted(replies)
+    return GitHubGateway(api=GhApi(scripted)), scripted
+
+
+def _search_payload(**overrides: object) -> dict[str, object]:
+    search = {
+        "issueCount": 1,
+        "pageInfo": {"hasNextPage": False, "endCursor": None},
+        "nodes": [
+            {
+                "number": 1,
+                "title": "hello",
+                "body": "world",
+                "url": "https://example.com/1",
+                "isDraft": False,
+                "updatedAt": "2026-12-31T06:00:00Z",
+                "createdAt": "2026-12-31T06:00:00Z",
+                "author": {"login": "me", "databaseId": 1},
+                "repository": {"nameWithOwner": "octo/demo", "isPrivate": False},
+            }
+        ],
+    }
+    search.update(overrides)
+    return {"data": {"search": search, "rateLimit": {"cost": 3}}}
+
+
+def test_current_and_resolve_account() -> None:
+    gateway, _ = _gateway(
+        [
+            _ok({"login": "me", "id": 1, "type": "User"}),
+            _ok({"login": "other", "id": 2, "type": "User"}),
+            GhResult(status=404, headers={}, body="{}"),
+        ]
+    )
+    assert gateway.current_account() == ME
+    assert gateway.resolve_account("other") == Account(forge="github", id="2", login="other")
+    assert gateway.resolve_account("missing") is None
+
+
+def test_search_counts_cost_and_requests() -> None:
+    gateway, scripted = _gateway([_ok(_search_payload())])
+    batch = gateway.search(SearchQuery(repo=REPO, kind=ItemKind.PULL_REQUEST), None)
+    assert [patch.ref.number for patch in batch.items] == [1]
+    assert batch.cost == 3
+    assert batch.search_requests == 1
+    assert scripted.calls[0][0][:4] == ["api", "--include", "-X", "POST"]
+
+
+def test_search_stops_when_page_is_older_than_since() -> None:
+    payload = _search_payload(
+        pageInfo={"hasNextPage": True, "endCursor": "abc"},
+        nodes=[
+            {
+                "number": 1,
+                "title": "old",
+                "body": "",
+                "url": "https://example.com/1",
+                "isDraft": False,
+                "updatedAt": "2026-12-30T06:00:00Z",
+                "createdAt": "2026-12-30T06:00:00Z",
+                "author": {"login": "me", "databaseId": 1},
+                "repository": {"nameWithOwner": "octo/demo", "isPrivate": False},
+            }
+        ],
+    )
+    gateway, _ = _gateway([_ok(payload)])
+    batch = gateway.search(SearchQuery(updated_since=WHEN), None)
+    assert batch.items
+    assert batch.next_cursor is None
+
+
+def test_search_exposes_thousand_cap() -> None:
+    gateway, _ = _gateway(
+        [_ok(_search_payload(issueCount=1000, pageInfo={"hasNextPage": True, "endCursor": "n"}))]
+    )
+    batch = gateway.search(SearchQuery(), None)
+    assert batch.total_count == 1000
+
+
+def test_authored_builds_open_query() -> None:
+    gateway, scripted = _gateway([_ok(_search_payload())])
+    gateway.authored(ME, ItemKind.PULL_REQUEST, frozenset({REPO}), None, None)
+    body = json.loads(scripted.calls[0][1] or "{}")
+    assert "author:me" in body["variables"]["q"]
+    assert "is:open" in body["variables"]["q"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "error"),
+    [
+        (GhResult(status=401, headers={}, body="Bad credentials"), AuthExpiredError),
+        (
+            GhResult(status=403, headers={"x-ratelimit-remaining": "0"}, body="rate limit"),
+            RateLimitedError,
+        ),
+        (
+            GhResult(status=403, headers={"retry-after": "30"}, body="secondary rate limit"),
+            RateLimitedError,
+        ),
+        (GhResult(status=422, headers={}, body="cursor invalid"), CursorExpiredError),
+    ],
+)
+def test_auth_rate_limit_and_cursor_errors(reply: GhResult, error: type[Exception]) -> None:
+    gateway, _ = _gateway([reply])
+    with pytest.raises(error):
+        if error is CursorExpiredError:
+            gateway.search(SearchQuery(), "bad")
+        else:
+            gateway.current_account()
+
+
+def test_timeout_shrinks_search_page_and_counts_retry() -> None:
+    gateway, scripted = _gateway(
+        [TimeoutError("timeout"), _ok(_search_payload(issueCount=0, nodes=[]))]
+    )
+    batch = gateway.search(SearchQuery(), None)
+    assert batch.items == ()
+    assert batch.search_requests == 2
+    second = json.loads(scripted.calls[1][1] or "{}")
+    assert second["variables"]["n"] == 25
+
+
+def test_updated_in_repo_pages_and_stops_before_since() -> None:
+    row = {
+        "number": 1,
+        "title": "hello",
+        "body": "",
+        "html_url": "https://example.com/1",
+        "state": "open",
+        "created_at": "2026-12-30T06:00:00Z",
+        "updated_at": "2026-12-30T06:00:00Z",
+        "user": {"login": "me", "id": 1, "type": "User"},
+        "draft": False,
+    }
+    gateway, _ = _gateway([_ok([row])])
+    batch = gateway.updated_in_repo(REPO, ItemKind.PULL_REQUEST, WHEN, None)
+    assert batch.items
+    assert batch.next_cursor is None
+
+
+def test_codeowners_reads_first_existing_file() -> None:
+    encoded = "KiBtZQo="  # "* me\n"
+    gateway, _ = _gateway(
+        [
+            GhResult(status=404, headers={}, body="{}"),
+            _ok({"content": encoded}),
+        ]
+    )
+    assert gateway.codeowners(REPO) == "* me\n"
+
+
+def test_fetch_separates_gone_and_inaccessible() -> None:
+    gone = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=2)
+    missing = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=9)
+    gateway, _ = _gateway(
+        [
+            _ok(
+                {
+                    "number": 1,
+                    "title": "hello",
+                    "body": "",
+                    "html_url": "https://example.com/1",
+                    "state": "open",
+                    "created_at": "2026-12-31T06:00:00Z",
+                    "updated_at": "2026-12-31T06:00:00Z",
+                    "user": {"login": "me", "id": 1, "type": "User"},
+                    "draft": False,
+                }
+            ),
+            GhResult(status=410, headers={}, body="{}"),
+            GhResult(status=404, headers={}, body="{}"),
+        ]
+    )
+    result = gateway.fetch(
+        (ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1), gone, missing),
+        frozenset(),
+    )
+    assert [patch.ref.number for patch in result.patches] == [1]
+    assert result.gone == (gone,)
+    assert result.inaccessible == (missing,)
