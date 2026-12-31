@@ -34,7 +34,7 @@ class WorkItem(ABC):
         """已获取证据能判定涉及则返回真。
 
         相关块为 None 且已获取部分不能判定涉及时，返回 False 不表示确认不涉及；
-        调用方须把涉及性视为未知。
+        调用方须把涉及性视为未知。正文或活动里的 @我计入涉及，包括机器人发出的 @。
         """
         if viewer.owns(self.summary.author) or viewer.mentions(self.summary.body):
             return True

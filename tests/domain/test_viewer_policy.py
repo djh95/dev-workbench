@@ -31,6 +31,7 @@ ME = Account(forge="github", id="1", login="me")
 ALIAS = Account(forge="github", id="2", login="alias")
 OTHER = Account(forge="github", id="3", login="other")
 BOT = Account(forge="github", id="4", login="dependabot", is_bot=True)
+LISTED_BOT = Account(forge="github", id="5", login="ci-bot")
 VIEWER = Viewer(owner_id="local", me=ME, aliases=(ALIAS,))
 POLICY = RepoPolicy(bot_logins=frozenset({"ci-bot"}))
 
@@ -154,15 +155,18 @@ def test_involves_review_request() -> None:
 
 
 @pytest.mark.parametrize(
-    ("author", "body", "expected"),
+    ("author", "body", "involves", "human_mention"),
     [
-        (OTHER, "please look @me", True),
-        (OTHER, "please look @alias", True),
-        (BOT, "please look @me", False),
-        (OTHER, "no mention", False),
+        (OTHER, "please look @me", True, True),
+        (OTHER, "please look @alias", True, True),
+        (BOT, "please look @me", True, False),
+        (LISTED_BOT, "please look @me", True, False),
+        (OTHER, "no mention", False, False),
     ],
 )
-def test_involves_review_body_mention(author: Account, body: str, expected: bool) -> None:
+def test_involves_review_body_mention(
+    author: Account, body: str, involves: bool, human_mention: bool
+) -> None:
     pr = _pr(
         reviews=Reviews(
             reviews=(
@@ -177,22 +181,22 @@ def test_involves_review_body_mention(author: Account, body: str, expected: bool
             )
         )
     )
-    assert pr.involves(VIEWER) is expected
+    assert pr.involves(VIEWER) is involves
     mention = pr.last_mention(VIEWER, POLICY)
-    if expected:
-        assert mention is not None
-    elif author is BOT or body == "no mention":
-        assert mention is None
+    assert (mention is not None) is human_mention
 
 
 @pytest.mark.parametrize(
-    ("author", "body", "expected"),
+    ("author", "body", "involves", "human_mention"),
     [
-        (OTHER, "thread @me", True),
-        (BOT, "thread @me", False),
+        (OTHER, "thread @me", True, True),
+        (BOT, "thread @me", True, False),
+        (LISTED_BOT, "thread @me", True, False),
     ],
 )
-def test_involves_thread_body_mention(author: Account, body: str, expected: bool) -> None:
+def test_involves_thread_body_mention(
+    author: Account, body: str, involves: bool, human_mention: bool
+) -> None:
     pr = _pr(
         reviews=Reviews(
             reviews=(),
@@ -207,12 +211,27 @@ def test_involves_thread_body_mention(author: Account, body: str, expected: bool
             ),
         )
     )
-    assert pr.involves(VIEWER) is expected
+    assert pr.involves(VIEWER) is involves
     mention = pr.last_mention(VIEWER, POLICY)
-    if expected:
-        assert mention is not None
-    else:
-        assert mention is None
+    assert (mention is not None) is human_mention
+
+
+def test_bot_activity_mention_involves_but_is_not_last_mention() -> None:
+    pr = _pr(
+        activities=Activities(
+            items=(
+                Activity(
+                    id="bot",
+                    kind=ActivityKind.COMMENT,
+                    actor=BOT,
+                    at=WHEN,
+                    body="@me from bot",
+                ),
+            )
+        )
+    )
+    assert pr.involves(VIEWER)
+    assert pr.last_mention(VIEWER, POLICY) is None
 
 
 def test_last_mention_skips_bots_and_takes_latest() -> None:

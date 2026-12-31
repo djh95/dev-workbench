@@ -27,8 +27,7 @@ class PullRequest(WorkItem):
         """已获取证据能判定涉及则返回真。
 
         活动或评审块为 None 且已获取部分不能判定涉及时，返回 False 不表示确认不涉及；
-        调用方须把涉及性视为未知。评审或线程里的 @ 只计平台标记的人类作者，
-        与 last_mention 跳过机器人一致；本方法没有 RepoPolicy，不能再按名单识别机器人。
+        调用方须把涉及性视为未知。评审或线程正文里的 @我计入涉及，包括机器人发出的 @。
         """
         if super().involves(viewer):
             return True
@@ -37,13 +36,12 @@ class PullRequest(WorkItem):
         if any(viewer.owns(account) for account in self.reviews.requested):
             return True
         if any(
-            viewer.owns(review.author) or _human_body_mentions(review.author, review.body, viewer)
+            viewer.owns(review.author) or viewer.mentions(review.body)
             for review in self.reviews.reviews
         ):
             return True
         return any(
-            viewer.owns(comment.author)
-            or _human_body_mentions(comment.author, comment.body, viewer)
+            viewer.owns(comment.author) or viewer.mentions(comment.body)
             for thread in self.reviews.threads
             for comment in thread.comments
         )
@@ -75,12 +73,6 @@ class PullRequest(WorkItem):
                     policy,
                 )
         return found
-
-
-def _human_body_mentions(author: Account | None, body: str, viewer: Viewer) -> bool:
-    if author is not None and author.is_bot:
-        return False
-    return viewer.mentions(body)
 
 
 def _later_text_mention(
