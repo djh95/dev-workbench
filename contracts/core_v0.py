@@ -16,29 +16,35 @@ from types import MappingProxyType
 from typing import Protocol
 
 from dev_workbench.domain.shared import (
-    UNKNOWN,
     Account,
-    ActivityKind,
+    Activities,
+    Activity,
+    ChangedFile,
+    Checks,
     CheckState,
     CommitSha,
+    Files,
     InvalidInputError,
     IssueType,
     ItemKind,
+    ItemPatch,
     ItemRef,
     ItemState,
-    LinkKind,
+    Link,
+    Links,
     Mention,
-    Mergeable,
     Part,
+    PartStamp,
     Reason,
     RepoRef,
-    ReviewKind,
+    Review,
     ReviewMark,
+    Reviews,
     ReviewStatus,
     ScopeName,
+    Summary,
     Turn,
     UndoToken,
-    Unknown,
 )
 
 
@@ -60,200 +66,7 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
     return _require_utc(value, label)
 
 
-# F8 已落地：错误、枚举与值对象。分块数据仍为草案。
-
-# ---------- 分块数据（ForgeGateway 与仓储之间传递） ----------
-
-
-@dataclass(frozen=True)
-class Summary:
-    title: str
-    body: str
-    url: str
-    author: Account | None  # 账号已删除时为 None
-    state: ItemState
-    created_at: datetime
-    updated_at: datetime
-    closed_at: datetime | None = None
-    labels: tuple[str, ...] = ()
-    assignees: tuple[Account, ...] = ()
-    is_draft: bool = False
-    head_sha: CommitSha | None = None
-    head_committed_at: datetime | None = None  # 头提交推送时间；平台未给时回退到提交时间
-    is_private: bool | Unknown = UNKNOWN  # 未知按私有处理
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "created_at", _require_utc(self.created_at, "summary.created_at"))
-        object.__setattr__(self, "updated_at", _require_utc(self.updated_at, "summary.updated_at"))
-        object.__setattr__(self, "closed_at", _optional_utc(self.closed_at, "summary.closed_at"))
-        object.__setattr__(
-            self,
-            "head_committed_at",
-            _optional_utc(self.head_committed_at, "summary.head_committed_at"),
-        )
-
-
-@dataclass(frozen=True)
-class ChangedFile:
-    path: str
-    additions: int
-    deletions: int
-
-
-@dataclass(frozen=True)
-class Files:
-    files: tuple[ChangedFile, ...]
-    complete: bool = True
-    total_count: int | None = None  # 平台报告的总变更文件数，用于判断大范围重构
-
-
-@dataclass(frozen=True)
-class FailedCheck:
-    name: str
-    url: str | None = None
-
-
-@dataclass(frozen=True)
-class Checks:
-    state: CheckState
-    mergeable: Mergeable | Unknown
-    failed: tuple[FailedCheck, ...] = ()
-    last_terminal_state: CheckState | None = None  # 最近一次 PASSED 或 FAILED
-    terminal_changed_at: datetime | None = None  # PASSED <-> FAILED 翻转时刻
-
-    def __post_init__(self) -> None:
-        if self.last_terminal_state not in {None, CheckState.PASSED, CheckState.FAILED}:
-            raise InvalidInputError("last_terminal_state must be PASSED, FAILED or None")
-        object.__setattr__(
-            self,
-            "terminal_changed_at",
-            _optional_utc(self.terminal_changed_at, "checks.terminal_changed_at"),
-        )
-
-    def with_previous(self, previous: Checks | None, at: datetime) -> Checks:
-        """由领域层维护终态翻转，跨中间 PENDING 也不漏报。
-
-        由应用层（SyncService）在写入仓储前读取已有 Checks 并调用本方法。
-        """
-        _require_utc(at, "checks.with_previous.at")
-        raise NotImplementedError
-
-
-@dataclass(frozen=True)
-class Review:
-    id: str
-    author: Account | None
-    kind: ReviewKind
-    commit_sha: CommitSha | None
-    submitted_at: datetime
-    body: str = ""
-    url: str | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self, "submitted_at", _require_utc(self.submitted_at, "review.submitted_at")
-        )
-
-
-@dataclass(frozen=True)
-class ThreadComment:
-    author: Account | None
-    at: datetime
-    body: str = ""
-    url: str | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "at", _require_utc(self.at, "thread_comment.at"))
-
-
-@dataclass(frozen=True)
-class Thread:
-    id: str
-    path: str | None
-    resolved: bool
-    comments: tuple[ThreadComment, ...]  # 时间升序，首条为发起人
-    url: str
-
-
-@dataclass(frozen=True)
-class Reviews:
-    reviews: tuple[Review, ...]
-    threads: tuple[Thread, ...] = ()
-    requested: tuple[Account, ...] = ()
-
-
-@dataclass(frozen=True)
-class Activity:
-    id: str
-    kind: ActivityKind
-    actor: Account | None
-    at: datetime
-    body: str = ""
-    url: str | None = None
-    target: Account | None = None  # 被指派或被请求评审的人
-    commit_sha: CommitSha | None = None  # PUSH 之后的头提交
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "at", _require_utc(self.at, "activity.at"))
-
-
-@dataclass(frozen=True)
-class Activities:
-    items: tuple[Activity, ...]  # 时间升序
-    complete: bool = True
-
-
-@dataclass(frozen=True)
-class Link:
-    """有向关联边：source 修复、引用或重复 target。
-
-    仓储以独立边表保存，按 source 或 target 双向查询，不要求对端条目已存在缓存中。
-    """
-
-    kind: LinkKind
-    source: ItemRef
-    target: ItemRef
-
-
-@dataclass(frozen=True)
-class Links:
-    items: tuple[Link, ...]
-
-
-type PartData = Summary | Files | Checks | Reviews | Activities | Links
-
-
-@dataclass(frozen=True)
-class Fetched[T: PartData]:
-    data: T
-    fetched_at: datetime
-    head_sha: CommitSha | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "fetched_at", _require_utc(self.fetched_at, "fetched_at"))
-
-
-@dataclass(frozen=True)
-class PartStamp:
-    fetched_at: datetime
-    head_sha: CommitSha | None = None
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "fetched_at", _require_utc(self.fetched_at, "fetched_at"))
-
-
-@dataclass(frozen=True)
-class ItemPatch:
-    """None 表示本次没有取这一块，仓储必须保留原值。"""
-
-    ref: ItemRef
-    summary: Fetched[Summary] | None = None
-    files: Fetched[Files] | None = None
-    checks: Fetched[Checks] | None = None
-    reviews: Fetched[Reviews] | None = None
-    activities: Fetched[Activities] | None = None
-    links: Fetched[Links] | None = None
-
+# F8 已落地：错误、枚举与值对象。F9 已落地：分块数据。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
 
