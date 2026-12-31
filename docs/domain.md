@@ -24,8 +24,8 @@ Notification ── WorkItem, recipient ── * Delivery（M6）
 
 | 对象 | 状态 | 行为示例 |
 |---|---|---|
-| `WorkItem`（抽象） | `ItemRef`、摘要、活动、链接 | 活动挂在实体上；`involves(viewer)`、`last_mention(viewer, policy)`、`last_human_activity(policy)` |
-| `PullRequest` | 文件、检查、评审 | 各块为 `None` 表示尚未获取；`blockers`、`reviews_by` 留给后续任务 |
+| `WorkItem`（抽象） | `ItemRef`、摘要、活动、链接 | 活动挂在实体上；`involves(viewer)` 返回 bool，已获取证据能判定涉及则为真；相关块尚未获取且已获取部分不能判定时返回假，调用方须视为未知。`last_mention(viewer, policy)`、`last_human_activity(policy)` 在块未获取时返回 `None`，这不是确认没有 |
+| `PullRequest` | 文件、检查、评审 | 各块为 `None` 表示尚未获取；`involves` 还看评审请求、评审作者、线程评论作者，以及人类评审/线程正文里的 @；`blockers`、`reviews_by` 留给后续任务 |
 | `Issue` | 类型、标签 | `classify(policy)` |
 | `Viewer` | 归属键、主账号、别名账号、关注路径、关键词 | `owns(account)`、`matched_paths(repo, files)`；路径按目录前缀或 glob 命中 |
 | `RepoPolicy` | 仓库规则、机器人名单 | `is_bot(account)`：先看平台标记，再用名单补充 |

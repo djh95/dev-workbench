@@ -31,6 +31,11 @@ class WorkItem(ABC):
     def kind(self) -> ItemKind: ...
 
     def involves(self, viewer: Viewer) -> bool:
+        """已获取证据能判定涉及则返回真。
+
+        相关块为 None 且已获取部分不能判定涉及时，返回 False 不表示确认不涉及；
+        调用方须把涉及性视为未知。
+        """
         if viewer.owns(self.summary.author) or viewer.mentions(self.summary.body):
             return True
         if any(viewer.owns(account) for account in self.summary.assignees):
@@ -43,7 +48,10 @@ class WorkItem(ABC):
         )
 
     def last_mention(self, viewer: Viewer, policy: RepoPolicy) -> Mention | None:
-        """最近一次人类 @ 我的位置（含正文、评论、评审和线程回复）。"""
+        """最近一次人类 @ 我的位置（含正文、评论、评审和线程回复）。
+
+        活动块未获取时返回 None，这不是确认没有 @。
+        """
         found: Mention | None = None
         if not policy.is_bot(self.summary.author) and viewer.mentions(self.summary.body):
             found = Mention(at=self.summary.created_at, url=self.summary.url)
@@ -53,6 +61,7 @@ class WorkItem(ABC):
         return found
 
     def last_human_activity(self, policy: RepoPolicy) -> Activity | None:
+        """最近一次人类活动。活动块未获取时返回 None，这不是确认没有活动。"""
         if self.activities is None:
             return None
         humans = [

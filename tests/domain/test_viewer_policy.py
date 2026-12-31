@@ -153,6 +153,68 @@ def test_involves_review_request() -> None:
     assert pr.involves(VIEWER)
 
 
+@pytest.mark.parametrize(
+    ("author", "body", "expected"),
+    [
+        (OTHER, "please look @me", True),
+        (OTHER, "please look @alias", True),
+        (BOT, "please look @me", False),
+        (OTHER, "no mention", False),
+    ],
+)
+def test_involves_review_body_mention(author: Account, body: str, expected: bool) -> None:
+    pr = _pr(
+        reviews=Reviews(
+            reviews=(
+                Review(
+                    id="r1",
+                    author=author,
+                    kind=ReviewKind.COMMENTED,
+                    commit_sha=None,
+                    submitted_at=WHEN,
+                    body=body,
+                ),
+            )
+        )
+    )
+    assert pr.involves(VIEWER) is expected
+    mention = pr.last_mention(VIEWER, POLICY)
+    if expected:
+        assert mention is not None
+    elif author is BOT or body == "no mention":
+        assert mention is None
+
+
+@pytest.mark.parametrize(
+    ("author", "body", "expected"),
+    [
+        (OTHER, "thread @me", True),
+        (BOT, "thread @me", False),
+    ],
+)
+def test_involves_thread_body_mention(author: Account, body: str, expected: bool) -> None:
+    pr = _pr(
+        reviews=Reviews(
+            reviews=(),
+            threads=(
+                Thread(
+                    id="t1",
+                    path="a.py",
+                    resolved=False,
+                    comments=(ThreadComment(author=author, at=WHEN, body=body),),
+                    url="https://example.com/t",
+                ),
+            ),
+        )
+    )
+    assert pr.involves(VIEWER) is expected
+    mention = pr.last_mention(VIEWER, POLICY)
+    if expected:
+        assert mention is not None
+    else:
+        assert mention is None
+
+
 def test_last_mention_skips_bots_and_takes_latest() -> None:
     later = WHEN + timedelta(hours=1)
     latest = WHEN + timedelta(hours=2)
@@ -230,8 +292,18 @@ def test_last_human_activity_skips_bots() -> None:
     assert activity.id == "h"
 
 
-def test_unfetched_activities_are_not_treated_as_empty() -> None:
-    pr = _pr()
-    assert pr.last_human_activity(POLICY) is None
-    assert pr.last_mention(VIEWER, POLICY) is None
-    assert not pr.involves(VIEWER)
+def test_unfetched_parts_are_distinct_from_empty() -> None:
+    unfetched = _pr()
+    empty = _pr(activities=Activities(items=()), reviews=Reviews(reviews=()))
+    assert unfetched.activities is None
+    assert unfetched.reviews is None
+    assert empty.activities is not None
+    assert empty.activities.items == ()
+    assert empty.reviews is not None
+    assert empty.reviews.reviews == ()
+    assert unfetched.last_human_activity(POLICY) is None
+    assert empty.last_human_activity(POLICY) is None
+    assert unfetched.last_mention(VIEWER, POLICY) is None
+    assert empty.last_mention(VIEWER, POLICY) is None
+    assert not unfetched.involves(VIEWER)
+    assert not empty.involves(VIEWER)
