@@ -1,6 +1,12 @@
 """领域层。值对象与分块数据见 shared；实体见本包。"""
 
 from dev_workbench.domain.blocker import Blocker, BlockerRule
+from dev_workbench.domain.memory import (
+    FrozenClock,
+    MemorySyncStateRepository,
+    MemoryWorkItemRepository,
+    UtcClock,
+)
 from dev_workbench.domain.ports import (
     Batch,
     Clock,
@@ -26,8 +32,11 @@ __all__ = [
     "Clock",
     "FetchResult",
     "ForgeGateway",
+    "FrozenClock",
     "Involvement",
     "ItemFilter",
+    "MemorySyncStateRepository",
+    "MemoryWorkItemRepository",
     "PullRequest",
     "RepoPolicy",
     "RepositoryCatalog",
@@ -35,6 +44,7 @@ __all__ = [
     "SyncState",
     "SyncStateRepository",
     "SyncStatus",
+    "UtcClock",
     "Viewer",
     "WorkItem",
     "WorkItemRepository",
