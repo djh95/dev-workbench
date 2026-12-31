@@ -15,7 +15,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `Issue` | C1 | C1 | M3 同步、规则与服务 |
 | `Viewer`、`RepoPolicy`、`RepositoryCatalog`、`Blocker`、`BlockerRule` | F3 | F3、F7、A4 | 规则与服务 |
 | `ForgeGateway` | F4 | F11 假实现；A1 实现客户端；A11 实现 `fetch`；A2 映射我创建的 PR；B3 补文件列表续页；C2 补 Issue 与「涉及我的」取数 | 同步 |
-| `WorkItemRepository`、`SyncStateRepository`、`SyncState`、`SyncStatus`、`Clock` | F4 | F10 假实现；A3 | 同步与服务 |
+| `WorkItemRepository`、`SyncStateRepository`、`SyncState`、`SyncStatus`、`Clock` | F4 | F10 假实现；A3 写入读取；A15 查询与索引；A16 同步状态 | 同步与服务 |
 | `Page`（含 `required_capability`） | F6 | 各页面 | `app.py` |
 | `SessionService`、`ItemCard`、`MyPrQuery`、`MyPullRequestsService`（协议与假实现） | F7 | F7、A6 | 页面、命令行 |
 | `SyncScope`、`ScopeBatch`、`SyncService` | A5 | A5、A10、B4、B8、C13 | 同步调度、页面、命令行 |
