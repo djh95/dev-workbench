@@ -20,6 +20,7 @@ from dev_workbench.domain.shared.errors import (
 from dev_workbench.domain.shared.parts import Fetched, ItemPatch, Summary
 from dev_workbench.domain.shared.values import Account, CommitSha, ItemRef, RepoRef
 from dev_workbench.infra.clock import UtcClock
+from dev_workbench.infra.forges.github.fetch import fetch_items
 
 _SEARCH = (  # 字段对照 cli/cli api/query_builder.go（MIT）
     "query($q:String!,$cursor:String,$n:Int!){search(query:$q,type:ISSUE,first:$n,after:$cursor){"
@@ -116,25 +117,7 @@ class GitHubGateway:
         return Batch(patches, nxt, cost=1)
 
     def fetch(self, refs: Sequence[ItemRef], parts: frozenset[Part]) -> FetchResult:
-        del parts
-        patches: list[ItemPatch] = []
-        gone: list[ItemRef] = []
-        inaccessible: list[ItemRef] = []
-        cost = 0
-        for ref in refs:
-            collection = "pulls" if ref.kind == ItemKind.PULL_REQUEST else "issues"
-            result = self._api.request(
-                "GET", f"repos/{ref.repo.owner}/{ref.repo.name}/{collection}/{ref.number}"
-            )
-            cost += 1
-            if result.status == 410:
-                gone.append(ref)
-                continue
-            if result.status != 404:
-                patches.append(_patch(ref.repo, ref.kind, _object(result.body), self._clock.now()))
-                continue
-            inaccessible.append(ref)
-        return FetchResult(tuple(patches), tuple(gone), tuple(inaccessible), cost)
+        return fetch_items(self._api, self._clock, refs, parts)
 
     def codeowners(self, repo: RepoRef) -> str | None:
         for name in _CODEOWNERS:

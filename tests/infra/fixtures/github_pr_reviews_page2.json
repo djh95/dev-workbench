@@ -1,0 +1,23 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviews": {
+          "pageInfo": {"hasNextPage": false, "endCursor": "review-2"},
+          "nodes": [
+            {
+              "id": "R2",
+              "state": "CHANGES_REQUESTED",
+              "body": "second",
+              "url": "https://example.com/r2",
+              "submittedAt": "2026-12-31T06:20:00Z",
+              "commit": {"oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+              "author": {"login": "reviewer", "databaseId": 2, "__typename": "User"}
+            }
+          ]
+        }
+      }
+    },
+    "rateLimit": {"cost": 1}
+  }
+}

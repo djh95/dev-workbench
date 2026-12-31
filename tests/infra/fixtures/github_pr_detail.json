@@ -1,0 +1,113 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "number": 1,
+        "title": "hello",
+        "body": "world",
+        "url": "https://example.com/1",
+        "isDraft": false,
+        "merged": false,
+        "state": "OPEN",
+        "createdAt": "2026-12-31T06:00:00Z",
+        "updatedAt": "2026-12-31T06:00:00Z",
+        "closedAt": null,
+        "author": {"login": "me", "databaseId": 1, "__typename": "User"},
+        "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repository": {"nameWithOwner": "octo/demo", "isPrivate": false},
+        "changedFiles": 3,
+        "files": {
+          "pageInfo": {"hasNextPage": true},
+          "nodes": [
+            {"path": "src/a.py", "additions": 2, "deletions": 0},
+            {"path": "src/b.py", "additions": 1, "deletions": 1}
+          ]
+        },
+        "mergeable": "CONFLICTING",
+        "mergeStateStatus": "DIRTY",
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "statusCheckRollup": {
+                  "state": "FAILURE",
+                  "contexts": {
+                    "pageInfo": {"hasNextPage": false, "endCursor": null},
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check",
+                        "conclusion": "FAILURE",
+                        "detailsUrl": "https://example.com/check"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "reviews": {
+          "pageInfo": {"hasNextPage": false, "endCursor": null},
+          "nodes": [
+            {
+              "id": "R1",
+              "state": "APPROVED",
+              "body": "lgtm",
+              "url": "https://example.com/r1",
+              "submittedAt": "2026-12-31T06:10:00Z",
+              "commit": {"oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+              "author": {"login": "reviewer", "databaseId": 2, "__typename": "User"}
+            }
+          ]
+        },
+        "reviewRequests": {
+          "pageInfo": {"hasNextPage": false, "endCursor": null},
+          "nodes": [
+            {
+              "requestedReviewer": {
+                "login": "reviewer",
+                "databaseId": 2,
+                "__typename": "User"
+              }
+            }
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": {"hasNextPage": false, "endCursor": null},
+          "nodes": [
+            {
+              "id": "T1",
+              "isResolved": false,
+              "path": "src/a.py",
+              "comments": {
+                "pageInfo": {"hasNextPage": false, "endCursor": null},
+                "nodes": [
+                  {
+                    "author": {"login": "reviewer", "databaseId": 2, "__typename": "User"},
+                    "createdAt": "2026-12-31T06:11:00Z",
+                    "body": "please fix",
+                    "url": "https://example.com/t1"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "comments": {
+          "pageInfo": {"hasNextPage": true},
+          "nodes": [
+            {
+              "id": "C1",
+              "body": "ping",
+              "url": "https://example.com/c1",
+              "createdAt": "2026-12-31T06:12:00Z",
+              "author": {"login": "reviewer", "databaseId": 2, "__typename": "User"}
+            }
+          ]
+        }
+      }
+    },
+    "rateLimit": {"cost": 2}
+  }
+}
