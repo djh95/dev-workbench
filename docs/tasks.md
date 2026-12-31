@@ -4,7 +4,7 @@
 
 | 分组 | 任务数 | 人日 |
 |---|---|---|
-| [基础与我的 PR（M0–M1）](tasks/core.md) | 32 | 25 |
+| [基础与我的 PR（M0–M1）](tasks/core.md) | 33 | 25 |
 | [检视队列与收件箱（M2–M3）](tasks/personal.md) | 30 | 25 |
 | [安装、配置与备份（M4）](tasks/distribute.md) | 10 | 7.5 |
 | [社区看板与自定义视图（M5、M7）](tasks/community.md) | 12 | 11.5 |

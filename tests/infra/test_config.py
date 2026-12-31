@@ -61,6 +61,7 @@ enabled = true
     assert loaded.default_entry == ""
     assert loaded.repositories[0].local_dir == ""
     assert loaded.repositories[0].agent_entry == ""
+    assert loaded.repositories[0].allow_external_model is False
 
 
 def test_session_keys_are_loaded(tmp_path: Path) -> None:
@@ -71,6 +72,7 @@ def test_session_keys_are_loaded(tmp_path: Path) -> None:
 full_name = "owner/repo"
 local_dir = "/work/demo"
 agent_entry = "cursor-cli"
+allow_external_model = true
 
 [agents]
 default_entry = "cursor-editor"
@@ -81,12 +83,23 @@ default_entry = "cursor-editor"
     assert loaded.default_entry == "cursor-editor"
     assert loaded.repositories[0].local_dir == "/work/demo"
     assert loaded.repositories[0].agent_entry == "cursor-cli"
+    assert loaded.repositories[0].allow_external_model is True
 
 
 def test_unknown_session_key_is_rejected(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     path.write_text("[agents]\nextra = 'x'\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="unknown key in agents: extra"):
+        load_local_config(path)
+
+
+def test_allow_external_model_must_be_boolean(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text(
+        "[[repositories]]\nfull_name = 'a/b'\nallow_external_model = 'yes'\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="allow_external_model must be a boolean"):
         load_local_config(path)
 
 

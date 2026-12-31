@@ -9,8 +9,10 @@ from dev_workbench.domain.memory import (
     MemorySyncStateRepository,
     MemoryWorkItemRepository,
 )
+from dev_workbench.domain.memory_agents import MemoryLocalAgent
 from dev_workbench.domain.memory_tracking import MemoryTrackingRepository
 from dev_workbench.domain.ports import (
+    AgentEntry,
     AgentSessionRepository,
     Batch,
     Clock,
@@ -18,6 +20,7 @@ from dev_workbench.domain.ports import (
     ForgeGateway,
     Involvement,
     ItemFilter,
+    LocalAgent,
     SearchQuery,
     SyncState,
     SyncStateRepository,
@@ -36,8 +39,11 @@ from dev_workbench.domain.work_item import WorkItem
 
 __all__ = [
     "EmptyUsageLog",
+    "AgentEntry",
     "AgentSession",
     "AgentSessionRepository",
+    "LocalAgent",
+    "MemoryLocalAgent",
     "Batch",
     "Blocker",
     "BlockerRule",
