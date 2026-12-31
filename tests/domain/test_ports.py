@@ -9,6 +9,7 @@ from dev_workbench.domain import (
     FetchResult,
     ForgeGateway,
     ItemFilter,
+    LocalAgent,
     SearchQuery,
     SyncState,
     SyncStateRepository,
@@ -29,6 +30,7 @@ def test_f4_ports_are_importable() -> None:
     assert WorkItemRepository.__name__ == "WorkItemRepository"
     assert SyncStateRepository.__name__ == "SyncStateRepository"
     assert AgentSessionRepository.__name__ == "AgentSessionRepository"
+    assert LocalAgent.__name__ == "LocalAgent"
     assert Involvement.MENTIONED.value == "mentioned"
 
 

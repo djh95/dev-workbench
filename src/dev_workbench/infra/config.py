@@ -12,14 +12,16 @@ from dev_workbench.infra.paths import config_file, ensure_private_dir
 
 # 本机 TOML 键、类型和默认值。
 # repositories: list[{full_name: str, paths: list[str] = [], local_dir: str = "",
-#                     agent_entry: str = ""}]，默认 []
+#                     agent_entry: str = "", allow_external_model: bool = False}]，默认 []
 # keywords.enabled: bool，默认 False
 # keywords.items: list[str]，默认 []
 # backup.enabled: bool，默认 False
 # agents.default_entry: str，默认 ""
 
 _TOP_LEVEL_KEYS = frozenset({"repositories", "keywords", "backup", "agents"})
-_REPOSITORY_KEYS = frozenset({"full_name", "paths", "local_dir", "agent_entry"})
+_REPOSITORY_KEYS = frozenset(
+    {"full_name", "paths", "local_dir", "agent_entry", "allow_external_model"}
+)
 _KEYWORDS_KEYS = frozenset({"enabled", "items"})
 _BACKUP_KEYS = frozenset({"enabled"})
 _AGENTS_KEYS = frozenset({"default_entry"})
@@ -37,6 +39,7 @@ class RepositoryScope:
     paths: tuple[str, ...]
     local_dir: str = ""
     agent_entry: str = ""
+    allow_external_model: bool = False
 
 
 @dataclass(frozen=True)
@@ -125,6 +128,10 @@ def _parse_repositories(value: object) -> tuple[RepositoryScope, ...]:
                 ),
                 agent_entry=_as_optional_str(
                     table.get("agent_entry", ""), f"repositories[{index}].agent_entry"
+                ),
+                allow_external_model=_as_bool(
+                    table.get("allow_external_model", False),
+                    f"repositories[{index}].allow_external_model",
                 ),
             )
         )

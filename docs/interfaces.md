@@ -1,7 +1,7 @@
 # 模块接口（草案 v0）
 
 个人核心阶段（M1–M3）的接口定义在 [`contracts/core_v0.py`](../contracts/core_v0.py)。
-评审通过后，由下表任务按里程碑拆入正式代码并补齐假实现与契约测试。`F8`、`F9`、`F2`–`F4` 落地期间仍按段替换草案。`F4` 完成后，已落地的段改为只读；`A12`、`A13` 仍可把会话端口补进草案，其他后续任务改正式代码和本文。全部落地后删除草案文件。
+评审通过后，由下表任务按里程碑拆入正式代码并补齐假实现与契约测试。`F8`、`F9`、`F2`–`F4` 落地期间仍按段替换草案。`F4` 完成后，已落地的段改为只读；`A12`、`A13`、`A18` 仍可把会话端口补进草案，其他后续任务改正式代码和本文。全部落地后删除草案文件。
 M4 以后的接口在对应关口通过后再定义。
 
 ## 接口归属
@@ -17,6 +17,8 @@ M4 以后的接口在对应关口通过后再定义。
 | `ForgeGateway` | F4 | F11 假实现；A1 实现客户端；A11 实现 `fetch`；A2 映射我创建的 PR；B3 补文件列表续页；C2 补 Issue 与「涉及我的」取数 | 同步 |
 | `WorkItemRepository`、`SyncStateRepository`、`SyncState`、`SyncStatus`、`Clock` | F4 | F10 假实现；A3 写入读取；A15 查询与清理；A17 索引与范围成员；A16 同步状态 | 同步与服务 |
 | `AgentSession`、`AgentSessionRepository` | A12 | A12 内存假实现与 SQLite | 条目会话 |
+| `LocalAgent` | A13 | A13 内存假实现与 Cursor 入口 | 条目会话 |
+| 条目会话服务 | A18 | A18 | 页面、命令行 |
 | `Page`（含 `required_capability`） | F6 | 各页面 | `app.py` |
 | `SessionService`、`ItemCard`、`MyPrQuery`、`MyPullRequestsService`（协议与假实现） | F7 | F7、A6 | 页面、命令行 |
 | `SyncScope`、`ScopeBatch`、`SyncService` | A5 | A5、A10、B4、B8、C13 | 同步调度、页面、命令行 |
@@ -66,7 +68,7 @@ M4 以后的接口在对应关口通过后再定义。
 ## 尚未覆盖
 
 - 通知接口（GitHub Notifications API）作为补充信号。
-- `LocalAgent` 与条目会话服务，在 A13 实现时写入草案；`SearchService`、`ModelClient`、`ItemSummaryService`、`FuzzySearchService` 在 C15–C18 实现时直接写入正式代码并更新本文。
+- `SearchService`、`ModelClient`、`ItemSummaryService`、`FuzzySearchService` 在 C15–C18 实现时直接写入正式代码并更新本文。
 - 每日对账（C10）调用的专用调度入口，在 C10 实现时补入 `SyncService`。
 - 阻塞原因的代码见 my-prs 规格的代码列，范围名见 `ScopeName`；错误码清单由各实现任务在代码中集中登记。
 

@@ -29,6 +29,7 @@ from dev_workbench.domain import (
     Viewer,
     WorkItem,
 )
+from dev_workbench.domain.ports import AgentEntry, LocalAgent  # noqa: F401  # A13 落地后从正式代码导入
 from dev_workbench.domain.shared import (
     InvalidInputError,
     ItemPatch,
@@ -70,6 +71,7 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 # WorkItemRepository、SyncState、SyncStatus、SyncStateRepository 及配套类型。
 # F7 已落地：SessionService、ItemCard、MyPrQuery、MyPullRequestsService。
 # A12 已落地：AgentSession、AgentSessionRepository。
+# A13 已落地：LocalAgent。从正式代码导入。
 # C1 已落地：Issue。
 # B1 已落地：Snooze、UserTracking、ReviewProgress、TrackingRepository。从正式代码导入。
 # B12 已落地：ReviewRow、ReviewService、TrackingService。从正式代码导入。
@@ -95,6 +97,7 @@ class RelevanceSignal(Protocol):
 # ---------- 基础设施接口 ----------
 # F4 已落地：Clock、Batch、ForgeGateway、SearchQuery、FetchResult、ItemFilter、WorkItemRepository。
 # A12 已落地：AgentSession、AgentSessionRepository。从 dev_workbench.domain 导入。
+# A13 已落地：LocalAgent。从正式代码导入。
 # A9 已落地：UsageLog。从 dev_workbench.domain 导入。
 # B1 已落地：TrackingRepository。从 dev_workbench.domain 导入。
 

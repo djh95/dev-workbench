@@ -278,6 +278,43 @@ class AgentSessionRepository(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class AgentEntry:
+    """一个本机编码代理入口。Cursor 编辑器与 CLI 使用不同 id。"""
+
+    id: str
+    can_restore: bool
+    sends_to_external_model: bool
+
+
+class LocalAgent(Protocol):
+    """检测本机入口，并按会话 ID 创建或恢复。"""
+
+    def installed_entries(self) -> Sequence[AgentEntry]:
+        """只返回当前已安装的入口。"""
+        ...
+
+    def create(self, entry: str, work_dir: str, name: str, prompt: str) -> str:
+        """在已登记工作目录创建会话，返回会话 ID。"""
+        ...
+
+    def restore(self, entry: str, session_id: str, work_dir: str, prompt: str) -> None:
+        """按 ID 恢复。工具不支持或本机没有该会话时抛出 InvalidInputError。"""
+        ...
+
+    def session_exists(self, entry: str, session_id: str, work_dir: str) -> bool:
+        """本机是否仍有该会话记录。"""
+        ...
+
+    def is_running(self, entry: str, session_id: str) -> bool:
+        """该会话是否已有写入方在运行。"""
+        ...
+
+    def focus(self, entry: str, session_id: str, work_dir: str) -> None:
+        """回到已在运行的会话窗口，不另开第二个写入方。"""
+        ...
+
+
 class UsageLog(Protocol):
     """本机指标记录。surface 为页面或分组标识（如 "my_prs"、"inbox:watch"）。"""
 
