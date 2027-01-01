@@ -42,6 +42,7 @@ class ReviewRow:
     syncing: bool = False
     possible_match: bool = False
     review_pinned: bool = False
+    last_reviewed_sha: str | None = None
 
 
 class ReviewService(Protocol):
@@ -200,6 +201,9 @@ class MemoryReviewService:
             syncing=progress.syncing,
             possible_match=progress.possible_match,
             review_pinned=tracking.review_pinned,
+            last_reviewed_sha=(
+                None if progress.last_reviewed_sha is None else str(progress.last_reviewed_sha)
+            ),
         )
 
 
