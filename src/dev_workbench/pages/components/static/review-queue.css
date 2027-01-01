@@ -1,0 +1,15 @@
+.review-status-unreviewed,
+.review-status-needs_rereview,
+.review-status-new_reply,
+.review-status-partial {
+  color: #9a3412;
+}
+.review-status-waiting_author,
+.review-status-approved,
+.review-status-done {
+  color: #166534;
+}
+.review-status-ignored,
+.review-status-closed {
+  color: #57534e;
+}

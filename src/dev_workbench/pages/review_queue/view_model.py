@@ -1,0 +1,110 @@
+"""把检视队列行转成页面展示数据。"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from dev_workbench.pages.copy import text
+from dev_workbench.pages.review_queue.copy import REVIEW_QUEUE_COPY
+from dev_workbench.pages.urls import https_url
+from dev_workbench.services.review import ReviewRow
+
+
+@dataclass(frozen=True)
+class ReviewQueueItem:
+    repo_and_number: str
+    title: str
+    url: str | None
+    status: str
+    status_key: str
+    notes: str
+    files: str
+    change_lines: int
+    checks: str
+    wait_days: int
+    large_change: bool
+
+
+@dataclass(frozen=True)
+class ReviewQueueView:
+    title: str
+    empty: str
+    only_mine: bool
+    include_drafts: bool
+    scopes: tuple[tuple[str, str, bool], ...]
+    drafts_label: str
+    drafts_href: str
+    columns: tuple[str, ...]
+    rows: tuple[ReviewQueueItem, ...]
+    large_rows: tuple[ReviewQueueItem, ...]
+    large_label: str
+
+
+def build_view(
+    rows: Sequence[ReviewRow],
+    *,
+    only_mine: bool,
+    include_drafts: bool,
+    now: datetime,
+) -> ReviewQueueView:
+    items = tuple(_item(row, now) for row in rows)
+    scope = "mine" if only_mine else "all"
+    drafts_flag = "0" if include_drafts else "1"
+    return ReviewQueueView(
+        title=text(REVIEW_QUEUE_COPY, "review_queue.title"),
+        empty=text(REVIEW_QUEUE_COPY, "review_queue.empty"),
+        only_mine=only_mine,
+        include_drafts=include_drafts,
+        scopes=(
+            ("mine", text(REVIEW_QUEUE_COPY, "review_queue.scope.mine"), only_mine),
+            ("all", text(REVIEW_QUEUE_COPY, "review_queue.scope.all"), not only_mine),
+        ),
+        drafts_label=text(
+            REVIEW_QUEUE_COPY,
+            "review_queue.drafts.hide" if include_drafts else "review_queue.drafts.show",
+        ),
+        drafts_href=f"?scope={scope}&drafts={drafts_flag}",
+        columns=(
+            text(REVIEW_QUEUE_COPY, "review_queue.column.item"),
+            text(REVIEW_QUEUE_COPY, "review_queue.column.status"),
+            text(REVIEW_QUEUE_COPY, "review_queue.column.files"),
+            text(REVIEW_QUEUE_COPY, "review_queue.column.lines"),
+            text(REVIEW_QUEUE_COPY, "review_queue.column.checks"),
+            text(REVIEW_QUEUE_COPY, "review_queue.column.days"),
+        ),
+        rows=tuple(item for item in items if not item.large_change),
+        large_rows=tuple(item for item in items if item.large_change),
+        large_label=text(REVIEW_QUEUE_COPY, "review_queue.large"),
+    )
+
+
+def _item(row: ReviewRow, now: datetime) -> ReviewQueueItem:
+    notes = []
+    if row.syncing:
+        notes.append(text(REVIEW_QUEUE_COPY, "review_queue.syncing"))
+    if row.possible_match:
+        notes.append(text(REVIEW_QUEUE_COPY, "review_queue.possible_match"))
+    if not row.files_complete:
+        notes.append(text(REVIEW_QUEUE_COPY, "review_queue.incomplete_files"))
+    files = ", ".join(changed.path for changed in row.matched_files) or "—"
+    checks = (
+        text(REVIEW_QUEUE_COPY, "review_queue.checks.unknown")
+        if row.checks is None
+        else text(REVIEW_QUEUE_COPY, f"review_queue.checks.{row.checks.value}")
+    )
+    ref = row.card.ref
+    return ReviewQueueItem(
+        repo_and_number=f"{ref.repo.owner}/{ref.repo.name}#{ref.number}",
+        title=row.card.title,
+        url=https_url(row.card.url),
+        status=text(REVIEW_QUEUE_COPY, f"review_queue.status.{row.card.status}"),
+        status_key=row.card.status,
+        notes="；".join(notes),
+        files=files,
+        change_lines=row.change_lines,
+        checks=checks,
+        wait_days=max((now - row.card.since).days, 0),
+        large_change=row.large_change,
+    )

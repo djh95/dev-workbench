@@ -1,0 +1,45 @@
+{% extends "layout.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/review-queue.css" />
+<h1>{{ view.title }}</h1>
+<nav>
+  {% for value, label, selected in view.scopes %}
+  <a href="?scope={{ value }}{% if view.include_drafts %}&drafts=1{% endif %}" {% if selected %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  <a href="{{ view.drafts_href }}">{{ view.drafts_label }}</a>
+</nav>
+{% if not view.rows and not view.large_rows %}
+<p>{{ view.empty }}</p>
+{% else %}
+{% macro table(rows) %}
+<table>
+  <thead>
+    <tr>
+      {% for column in view.columns %}
+      <th>{{ column }}</th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td>{% if row.url %}<a href="{{ row.url }}">{{ row.repo_and_number }}</a>{% else %}{{ row.repo_and_number }}{% endif %} {{ row.title }}</td>
+      <td><span class="review-status review-status-{{ row.status_key }}">{{ row.status }}</span>{% if row.notes %}（{{ row.notes }}）{% endif %}</td>
+      <td>{{ row.files }}</td>
+      <td>{{ row.change_lines }}</td>
+      <td>{{ row.checks }}</td>
+      <td>{{ row.wait_days }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+{{ table(view.rows) }}
+{% if view.large_rows %}
+<details>
+  <summary>{{ view.large_label }}（{{ view.large_rows|length }}）</summary>
+  {{ table(view.large_rows) }}
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}
