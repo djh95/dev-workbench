@@ -1,8 +1,10 @@
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from dev_workbench.app import assemble, create_app
 from dev_workbench.domain.memory import FrozenClock, MemoryWorkItemRepository
@@ -68,16 +70,25 @@ def test_review_queue_page_renders_empty_assemble(tmp_path: Path) -> None:
     assert page.status_code == 200
     assert "待我检视" in page.text
     assert "当前没有符合条件的 PR。" in page.text
+    assert 'action="/review-queue/pin"' in page.text
+    assert 'name="owner"' in page.text
     css = client.get("/static/review-queue.css")
     assert css.status_code == 200
 
 
-def _patch(*, files: int = 1, url: str = "https://example.com/1") -> ItemPatch:
+def _patch(
+    *,
+    files: int = 1,
+    url: str = "https://example.com/1",
+    number: int = 1,
+    title: str = "review me",
+    path_prefix: str = "src",
+) -> ItemPatch:
     return ItemPatch(
-        ref=ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),
+        ref=ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=number),
         summary=Fetched(
             Summary(
-                title="review me",
+                title=title,
                 body="body",
                 url=url,
                 author=OTHER,
@@ -93,7 +104,7 @@ def _patch(*, files: int = 1, url: str = "https://example.com/1") -> ItemPatch:
         files=Fetched(
             Files(
                 files=tuple(
-                    ChangedFile(path=f"src/f{index}.py", additions=1, deletions=0)
+                    ChangedFile(path=f"{path_prefix}/f{index}.py", additions=1, deletions=0)
                     for index in range(files)
                 )
             ),
@@ -106,20 +117,22 @@ def _patch(*, files: int = 1, url: str = "https://example.com/1") -> ItemPatch:
     )
 
 
-def _client(tmp_path: Path, patch: ItemPatch) -> TestClient:
+def _client(
+    tmp_path: Path, patch: ItemPatch, extra: ItemPatch | None = None
+) -> tuple[TestClient, MemoryTrackingRepository]:
     items = MemoryWorkItemRepository()
-    items.apply((patch,))
+    items.apply((patch,) if extra is None else (patch, extra))
     tracking = MemoryTrackingRepository()
     service = MemoryReviewService(items, tracking, _Catalog(), FrozenClock(NOW))
     page = ReviewQueuePage(service, _Session(), FrozenClock(NOW).now)
     app = create_app(tmp_path / "data", pages=[page])
     client = TestClient(app, base_url="http://127.0.0.1")
     _login(client, app.state)
-    return client
+    return client, tracking
 
 
 def test_page_lists_row_and_folds_large_change(tmp_path: Path) -> None:
-    client = _client(tmp_path, _patch(files=2))
+    client, _tracking = _client(tmp_path, _patch(files=2))
     page = client.get("/review-queue/")
     assert page.status_code == 200
     assert "review me" in page.text
@@ -128,17 +141,116 @@ def test_page_lists_row_and_folds_large_change(tmp_path: Path) -> None:
     assert "失败" in page.text
     assert "大改动" in page.text
     assert "<details>" in page.text
-    assert 'method="post"' not in page.text
+    assert "看完了" in page.text
+    assert 'src="/static/csrf.js"' in page.text
 
 
 def test_page_can_switch_to_all_scope(tmp_path: Path) -> None:
-    client = _client(tmp_path, _patch())
+    client, _tracking = _client(tmp_path, _patch())
     mine = client.get("/review-queue/")
     assert "review me" in mine.text
     all_scope = client.get("/review-queue/?scope=all")
     assert all_scope.status_code == 200
     assert "review me" in all_scope.text
     assert "全部" in all_scope.text
+
+
+def _token(client: TestClient) -> str:
+    page = client.get("/review-queue/")
+    matched = re.search(r'name="csrf-token" content="([^"]+)"', page.text)
+    assert matched is not None
+    return matched.group(1)
+
+
+def _post(client: TestClient, path: str, data: dict[str, str]) -> Response:
+    posted = client.post(
+        path,
+        data=data,
+        headers={"origin": "http://127.0.0.1", "x-csrf-token": _token(client)},
+        follow_redirects=False,
+    )
+    assert isinstance(posted, Response)
+    return posted
+
+
+def test_mark_requires_csrf_and_updates_status(tmp_path: Path) -> None:
+    client, tracking = _client(tmp_path, _patch())
+    denied = client.post(
+        "/review-queue/mark",
+        data={
+            "forge": "github",
+            "owner": "octo",
+            "name": "demo",
+            "number": "1",
+            "mark": "done",
+        },
+        follow_redirects=False,
+    )
+    assert denied.status_code == 403
+    marked = _post(
+        client,
+        "/review-queue/mark",
+        {
+            "forge": "github",
+            "owner": "octo",
+            "name": "demo",
+            "number": "1",
+            "mark": "done",
+        },
+    )
+    assert marked.status_code == 303
+    saved = tracking.get("1", ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1))
+    assert saved.review_mark is not None
+    hidden = client.get("/review-queue/")
+    assert "当前没有符合条件的 PR。" in hidden.text
+    shown = client.get("/review-queue/?scope=all")
+    assert "已看完" in shown.text
+    assert 'name="csrf-token"' in shown.text
+    assert 'src="/static/csrf.js"' in shown.text
+
+
+def test_dismiss_restore_and_pin(tmp_path: Path) -> None:
+    client, tracking = _client(tmp_path, _patch())
+    dismissed = _post(
+        client,
+        "/review-queue/dismiss",
+        {"forge": "github", "owner": "octo", "name": "demo", "number": "1"},
+    )
+    assert dismissed.status_code == 303
+    ignored = client.get("/review-queue/?scope=all")
+    assert "不用我看" in ignored.text
+    restored = _post(
+        client,
+        "/review-queue/restore",
+        {"forge": "github", "owner": "octo", "name": "demo", "number": "1"},
+    )
+    assert restored.status_code == 303
+    pinned = _post(
+        client,
+        "/review-queue/pin",
+        {"forge": "github", "owner": "octo", "name": "demo", "number": "1", "on": "1"},
+    )
+    assert pinned.status_code == 303
+    saved = tracking.get("1", ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1))
+    assert saved.review_pinned is True
+
+
+def test_pin_unlisted_pull_request_adds_it_to_queue(tmp_path: Path) -> None:
+    unmatched = _patch(number=2, title="pin me", path_prefix="docs", url="https://example.com/2")
+    client, tracking = _client(tmp_path, _patch(), extra=unmatched)
+    before = client.get("/review-queue/")
+    assert "pin me" not in before.text
+    pinned = _post(
+        client,
+        "/review-queue/pin",
+        {"forge": "github", "owner": "octo", "name": "demo", "number": "2", "on": "1"},
+    )
+    assert pinned.status_code == 303
+    saved = tracking.get("1", ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=2))
+    assert saved.review_pinned is True
+    after = client.get("/review-queue/")
+    assert "pin me" in after.text
+    assert "取消加入" in after.text
 
 
 def test_view_rejects_non_https_links() -> None:

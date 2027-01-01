@@ -8,6 +8,14 @@
   {% endfor %}
   <a href="{{ view.drafts_href }}">{{ view.drafts_label }}</a>
 </nav>
+<form method="post" action="/review-queue/pin">
+  <input type="hidden" name="forge" value="{{ view.pin_forge }}" />
+  <input type="hidden" name="on" value="1" />
+  <label>{{ view.pin_owner }} <input type="text" name="owner" required /></label>
+  <label>{{ view.pin_name }} <input type="text" name="name" required /></label>
+  <label>{{ view.pin_number }} <input type="number" name="number" min="1" required /></label>
+  <button type="submit">{{ view.pin }}</button>
+</form>
 {% if not view.rows and not view.large_rows %}
 <p>{{ view.empty }}</p>
 {% else %}
@@ -29,6 +37,44 @@
       <td>{{ row.change_lines }}</td>
       <td>{{ row.checks }}</td>
       <td>{{ row.wait_days }}</td>
+      <td>
+        {% if row.my_turn %}
+        <form method="post" action="/review-queue/mark">
+          <input type="hidden" name="forge" value="{{ row.forge }}" />
+          <input type="hidden" name="owner" value="{{ row.owner }}" />
+          <input type="hidden" name="name" value="{{ row.name }}" />
+          <input type="hidden" name="number" value="{{ row.number }}" />
+          <button type="submit" name="mark" value="partial">{{ view.mark_partial }}</button>
+          <button type="submit" name="mark" value="waiting_author">{{ view.mark_waiting }}</button>
+          <button type="submit" name="mark" value="done">{{ view.mark_done }}</button>
+        </form>
+        {% endif %}
+        <form method="post" action="/review-queue/pin">
+          <input type="hidden" name="forge" value="{{ row.forge }}" />
+          <input type="hidden" name="owner" value="{{ row.owner }}" />
+          <input type="hidden" name="name" value="{{ row.name }}" />
+          <input type="hidden" name="number" value="{{ row.number }}" />
+          <input type="hidden" name="on" value="{% if row.pinned %}0{% else %}1{% endif %}" />
+          <button type="submit">{% if row.pinned %}{{ view.unpin }}{% else %}{{ view.pin }}{% endif %}</button>
+        </form>
+        {% if row.ignored %}
+        <form method="post" action="/review-queue/restore">
+          <input type="hidden" name="forge" value="{{ row.forge }}" />
+          <input type="hidden" name="owner" value="{{ row.owner }}" />
+          <input type="hidden" name="name" value="{{ row.name }}" />
+          <input type="hidden" name="number" value="{{ row.number }}" />
+          <button type="submit">{{ view.restore }}</button>
+        </form>
+        {% else %}
+        <form method="post" action="/review-queue/dismiss">
+          <input type="hidden" name="forge" value="{{ row.forge }}" />
+          <input type="hidden" name="owner" value="{{ row.owner }}" />
+          <input type="hidden" name="name" value="{{ row.name }}" />
+          <input type="hidden" name="number" value="{{ row.number }}" />
+          <button type="submit">{{ view.dismiss }}</button>
+        </form>
+        {% endif %}
+      </td>
     </tr>
     {% endfor %}
   </tbody>
