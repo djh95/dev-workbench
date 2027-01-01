@@ -73,7 +73,7 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 # F7 已落地：SessionService、ItemCard、MyPrQuery、MyPullRequestsService。
 # A12 已落地：AgentSession、AgentSessionRepository。
 # A13 已落地：LocalAgent。从正式代码导入。
-# A18 已落地：条目会话服务。从正式代码导入。
+# A18 已落地：条目会话服务。A14 已扩展菜单用例。从正式代码导入。
 # C1 已落地：Issue。
 # B1 已落地：Snooze、UserTracking、ReviewProgress、TrackingRepository。从正式代码导入。
 # B12 已落地：ReviewRow、ReviewService、TrackingService。从正式代码导入。

@@ -99,6 +99,20 @@ class CursorLocalAgent:
             raise InvalidInputError("cursor cli cannot focus a running session")
         raise InvalidInputError(f"unknown entry: {entry}")
 
+    def session_record_path(self, entry: str, session_id: str, work_dir: str) -> str:
+        cwd = _require_work_dir(work_dir)
+        if entry == EDITOR.id:
+            return cwd
+        if entry != CLI.id:
+            raise InvalidInputError(f"unknown entry: {entry}")
+        session_id = _require_session_id(session_id)
+        if self.chats_root.is_dir():
+            for folder in self.chats_root.iterdir():
+                candidate = folder / session_id
+                if candidate.is_dir():
+                    return str(candidate)
+        return str(self.chats_root / session_id)
+
     def _create_cli_chat(self, cwd: str) -> str:
         binary = self._require_cli()
         raw = self.launch(Launch(args=(binary, "create-chat"), cwd=cwd, wait=True))
