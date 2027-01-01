@@ -344,7 +344,7 @@ def query_review_queue_json(
                     "change_lines": row.change_lines,
                     "checks": None if row.checks is None else row.checks.value,
                     "since": row.card.since.isoformat(),
-                    "head_sha": None if row.card.head_sha is None else str(row.card.head_sha),
+                    "head_sha": None if row.card.head_sha is None else row.card.head_sha.value,
                     "last_reviewed_sha": row.last_reviewed_sha,
                 }
                 for row in rows

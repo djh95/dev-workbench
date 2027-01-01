@@ -105,7 +105,7 @@ def _queue_row(review: ReviewService, viewer: Viewer, ref: ItemRef) -> ReviewRow
 
 
 def _render_review(pr: PullRequest, row: ReviewRow) -> str:
-    head = "" if pr.summary.head_sha is None else str(pr.summary.head_sha)
+    head = "" if pr.summary.head_sha is None else pr.summary.head_sha.value
     last = row.last_reviewed_sha or "未知"
     files = ", ".join(changed.path for changed in row.matched_files) or "无"
     lines = [

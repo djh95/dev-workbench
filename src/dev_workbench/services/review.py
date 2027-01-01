@@ -202,7 +202,7 @@ class MemoryReviewService:
             possible_match=progress.possible_match,
             review_pinned=tracking.review_pinned,
             last_reviewed_sha=(
-                None if progress.last_reviewed_sha is None else str(progress.last_reviewed_sha)
+                None if progress.last_reviewed_sha is None else progress.last_reviewed_sha.value
             ),
         )
 

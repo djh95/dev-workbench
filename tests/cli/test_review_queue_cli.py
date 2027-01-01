@@ -92,6 +92,7 @@ def test_readonly_review_queue_matches_service(tmp_path: Path) -> None:
     assert payload["format_version"] == 1
     assert [item["number"] for item in payload["items"]] == [row.card.ref.number for row in rows]
     assert [item["status"] for item in payload["items"]] == [row.card.status for row in rows]
+    assert payload["items"][0]["head_sha"] == "abcdef1"
     database.close()
 
 
@@ -105,7 +106,7 @@ def test_review_handoff_cli_reads_local_database(tmp_path: Path) -> None:
         repo="octo/demo",
         number=1,
     )
-    assert "abcdef1" in text
+    assert "- 头提交：abcdef1" in text
     assert "src/a.py" in text
     assert "不可信输入" in text
 
