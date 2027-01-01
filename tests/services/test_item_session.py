@@ -298,13 +298,109 @@ def test_history_can_restore_previous_session(tmp_path: Path) -> None:
     first = service.open(VIEWER, REF)
     assert first.session is not None
     agents.stop("cursor-cli", first.session.session_id)
-    service.create_new(VIEWER, REF, close_old=True)
+    created = service.create_new(VIEWER, REF, close_old=True)
+    assert created.session is not None
+    agents.stop("cursor-cli", created.session.session_id)
     listed = service.history(VIEWER, REF)
     assert listed.status is OpenStatus.HISTORY
     assert len(listed.history) == 2
     restored = service.restore_history(VIEWER, REF, "cursor-cli", first.session.session_id)
     assert restored.session is not None
     assert restored.session.session_id == first.session.session_id
+
+
+def test_switch_cancel_keeps_current_session(tmp_path: Path) -> None:
+    service, agents, sessions = _service(
+        tmp_path, entries=(EDITOR, CLI), default_entry="cursor-cli"
+    )
+    first = service.open(VIEWER, REF)
+    assert first.session is not None
+    agents.stop("cursor-cli", first.session.session_id)
+    service._default_entry = "cursor-editor"
+    asked = service.open(VIEWER, REF)
+    assert asked.status is OpenStatus.NEEDS_SWITCH_CONFIRM
+    cancelled = service.open(VIEWER, REF, decision="cancel")
+    current = sessions.current("1", REF)
+    assert cancelled.status is OpenStatus.CANCELLED
+    assert current is not None
+    assert current.session_id == first.session.session_id
+    assert current.entry == "cursor-cli"
+
+
+def test_create_new_with_other_tool(tmp_path: Path) -> None:
+    service, agents, sessions = _service(
+        tmp_path, entries=(EDITOR, CLI), default_entry="cursor-cli"
+    )
+    first = service.open(VIEWER, REF)
+    assert first.session is not None
+    blocked = service.create_new(VIEWER, REF, entry="cursor-editor")
+    assert blocked.status is OpenStatus.NEEDS_CLOSE_OLD
+    agents.stop("cursor-cli", first.session.session_id)
+    created = service.create_new(VIEWER, REF, entry="cursor-editor", close_old=True)
+    assert created.status is OpenStatus.OPENED
+    assert created.session is not None
+    assert created.session.entry == "cursor-editor"
+    assert created.session.session_id != first.session.session_id
+    assert "这是新会话" in created.prompt
+    history = sessions.history("1", REF)
+    assert len(history) == 2
+    assert sum(item.is_current for item in history) == 1
+
+
+def test_continue_with_running_session_asks_to_close(tmp_path: Path) -> None:
+    service, agents, sessions = _service(
+        tmp_path, entries=(EDITOR, CLI), default_entry="cursor-cli"
+    )
+    first = service.open(VIEWER, REF)
+    assert first.session is not None
+    blocked = service.continue_with(VIEWER, REF, "cursor-editor")
+    current = sessions.current("1", REF)
+    assert blocked.status is OpenStatus.NEEDS_CLOSE_OLD
+    assert current is not None
+    assert current.session_id == first.session.session_id
+    agents.stop("cursor-cli", first.session.session_id)
+    continued = service.continue_with(VIEWER, REF, "cursor-editor", close_old=True)
+    assert continued.status is OpenStatus.OPENED
+    assert continued.session is not None
+    assert continued.session.entry == "cursor-editor"
+
+
+def test_restore_history_asks_to_close_running_other_session(tmp_path: Path) -> None:
+    service, agents, sessions = _service(tmp_path)
+    first = service.open(VIEWER, REF)
+    assert first.session is not None
+    agents.stop("cursor-cli", first.session.session_id)
+    second = service.create_new(VIEWER, REF, close_old=True)
+    assert second.session is not None
+    blocked = service.restore_history(VIEWER, REF, "cursor-cli", first.session.session_id)
+    current = sessions.current("1", REF)
+    assert blocked.status is OpenStatus.NEEDS_CLOSE_OLD
+    assert current is not None
+    assert current.session_id == second.session.session_id
+    agents.stop("cursor-cli", second.session.session_id)
+    restored = service.restore_history(
+        VIEWER, REF, "cursor-cli", first.session.session_id, close_old=True
+    )
+    assert restored.session is not None
+    assert restored.session.session_id == first.session.session_id
+
+
+def test_open_other_entry_asks_to_close_running_session(tmp_path: Path) -> None:
+    service, agents, sessions = _service(
+        tmp_path, entries=(EDITOR, CLI), default_entry="cursor-cli"
+    )
+    first = service.open(VIEWER, REF)
+    assert first.session is not None
+    blocked = service.open(VIEWER, REF, entry="cursor-editor")
+    current = sessions.current("1", REF)
+    assert blocked.status is OpenStatus.NEEDS_CLOSE_OLD
+    assert current is not None
+    assert current.session_id == first.session.session_id
+    agents.stop("cursor-cli", first.session.session_id)
+    opened = service.open(VIEWER, REF, entry="cursor-editor")
+    assert opened.status is OpenStatus.OPENED
+    assert opened.session is not None
+    assert opened.session.entry == "cursor-editor"
 
 
 def test_register_work_dir_then_open(tmp_path: Path) -> None:

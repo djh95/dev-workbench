@@ -41,7 +41,8 @@ dev_workbench/
   cli/                   命令行
   services/
     session.py  sync.py  my_prs.py  review.py  tracking.py  inbox.py
-    detail.py  diagnosis.py  handoff.py  item_session.py  search.py  assist.py
+    detail.py  diagnosis.py  handoff.py  item_session.py
+    item_session_support.py  search.py  assist.py
     access.py（M4）  notify.py（M6）
   domain/
     shared/              值对象、错误
