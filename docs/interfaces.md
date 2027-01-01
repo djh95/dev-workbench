@@ -26,7 +26,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `UsageLog`（含空实现） | A9 | A9 已落地；A7 接入 | 入口层、同步 |
 | `UserTracking`、`UndoToken`、`TrackingRepository`、`ReviewProgress` | B1 | B1 已落地领域对象与内存假实现；B2 SQLite 仓储；B5 状态判定 | 服务、页面、命令行 |
 | `TrackingService`、`ReviewRow`、`ReviewService`（协议与假实现） | B12 | B12 已落地协议与内存假实现；B2 SQLite 服务与撤销令牌；B7 已落地筛选、大改动与本地标记；B13 只读待我检视页；B14 待我检视页本地标记 | 服务、页面、命令行 |
-| `RelevanceSignal`、`RelevanceContext` | C3 | C3 | 收件箱、诊断 |
+| `RelevanceSignal`、`RelevanceContext` | C3 | C3 已落地 | 收件箱、诊断 |
 | `InboxSource`、`InboxService` | C5 | C5 | 收件箱、命令行 |
 | `DetailService` | C7 | C7 | 详情页 |
 | `DiagnosisService` | C11 | C11 | 诊断页 |
