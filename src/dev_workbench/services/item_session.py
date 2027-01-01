@@ -79,7 +79,13 @@ class OpenResult:
 class ItemSessionService(Protocol):
     def installed_entries(self) -> Sequence[str]: ...
     def open(
-        self, viewer: Viewer, ref: ItemRef, entry: str | None = None, decision: str | None = None
+        self,
+        viewer: Viewer,
+        ref: ItemRef,
+        entry: str | None = None,
+        decision: str | None = None,
+        *,
+        close_old: bool = False,
     ) -> OpenResult: ...
     def create_new(
         self, viewer: Viewer, ref: ItemRef, entry: str | None = None, *, close_old: bool = False
@@ -136,7 +142,13 @@ class LocalItemSessionService:
         self._repos[ref.repo] = replace(current, local_dir=str(path))
 
     def open(
-        self, viewer: Viewer, ref: ItemRef, entry: str | None = None, decision: str | None = None
+        self,
+        viewer: Viewer,
+        ref: ItemRef,
+        entry: str | None = None,
+        decision: str | None = None,
+        *,
+        close_old: bool = False,
     ) -> OpenResult:
         ready = self._ready(viewer, ref)
         if isinstance(ready, OpenResult):
@@ -159,7 +171,7 @@ class LocalItemSessionService:
                 return self._resume_or_choose(
                     viewer, ref, current, current.entry, prompt_text, shared_dir, ids
                 )
-            return self.continue_with(viewer, ref, preferred_entry)
+            return self.continue_with(viewer, ref, preferred_entry, close_old=close_old)
         chosen = choose(current, config.agent_entry, self._default_entry, ids, entry)
         return self._resume_or_choose(viewer, ref, current, chosen, prompt_text, shared_dir, ids)
 

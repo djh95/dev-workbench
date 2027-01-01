@@ -123,7 +123,9 @@ class MyPrsPage(Page):
         handoff_text = ""
         if result.status is OpenStatus.RESTORE_FAILED:
             handoff_text = self._handoff.render(viewer, ref, HandoffKind.PUSH_MY_PR)
-        return self._result_html(request, repo, number, action, result, handoff_text=handoff_text)
+        return self._result_html(
+            request, repo, number, action, result, form=form, handoff_text=handoff_text
+        )
 
     def _run_action(
         self, viewer: Viewer, ref: ItemRef, action: str, form: Mapping[str, str]
@@ -131,14 +133,16 @@ class MyPrsPage(Page):
         entry = form.get("entry") or None
         close_old = form.get("close_old") == "1"
         if action == "open":
-            return self._item_sessions.open(viewer, ref, entry, form.get("decision") or None)
+            return self._item_sessions.open(
+                viewer, ref, entry, form.get("decision") or None, close_old=close_old
+            )
         if action == "create_new":
             return self._item_sessions.create_new(viewer, ref, entry, close_old=close_old)
         if action == "create_new_other":
             return self._item_sessions.create_new(viewer, ref, entry, close_old=close_old)
         if action == "continue_with":
             if entry is None:
-                return self._item_sessions.open(viewer, ref)
+                return None
             return self._item_sessions.continue_with(viewer, ref, entry, close_old=close_old)
         if action == "history":
             return self._item_sessions.history(viewer, ref)
@@ -160,6 +164,7 @@ class MyPrsPage(Page):
         result: OpenResult | None,
         *,
         invalid: bool = False,
+        form: Mapping[str, str] | None = None,
         handoff_text: str = "",
     ) -> HTMLResponse:
         status = None if result is None else result.status
@@ -175,6 +180,9 @@ class MyPrsPage(Page):
                 "repo": repo,
                 "number": number,
                 "action": action,
+                "entry": "" if form is None else form.get("entry", ""),
+                "session_id": "" if form is None else form.get("session_id", ""),
+                "decision": "" if form is None else form.get("decision", ""),
                 "message": message,
                 "status": "" if status is None else status.value,
                 "installed": () if result is None else result.installed,

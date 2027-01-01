@@ -35,6 +35,7 @@
   <input type="hidden" name="repo" value="{{ repo }}" />
   <input type="hidden" name="number" value="{{ number }}" />
   <input type="hidden" name="action" value="open" />
+  {% if entry %}<input type="hidden" name="entry" value="{{ entry }}" />{% endif %}
   <button type="submit" name="decision" value="keep">{{ labels["my_prs.session.keep"] }}</button>
   <button type="submit" name="decision" value="switch">{{ labels["my_prs.session.switch"] }}</button>
   <button type="submit" name="decision" value="cancel">{{ labels["my_prs.session.cancel"] }}</button>
@@ -46,12 +47,15 @@
   <input type="hidden" name="number" value="{{ number }}" />
   <input type="hidden" name="action" value="{{ action }}" />
   <input type="hidden" name="close_old" value="1" />
+  {% if entry %}<input type="hidden" name="entry" value="{{ entry }}" />{% endif %}
+  {% if session_id %}<input type="hidden" name="session_id" value="{{ session_id }}" />{% endif %}
+  {% if decision %}<input type="hidden" name="decision" value="{{ decision }}" />{% endif %}
   <button type="submit">{{ labels["my_prs.session.close_old"] }}</button>
 </form>
 {% endif %}
 {% if status == "history" %}
 {% for item in history %}
-<p>{{ item.entry }} {{ item.session_id }} {% if item.is_current %}当前{% endif %}</p>
+<p>{{ item.entry }} {{ item.session_id }} {% if item.is_current %}{{ labels["my_prs.session.current"] }}{% endif %}</p>
 <form method="post" action="/my-prs/session">
   <input type="hidden" name="repo" value="{{ repo }}" />
   <input type="hidden" name="number" value="{{ number }}" />

@@ -77,6 +77,7 @@ MY_PRS_COPY: dict[str, str] = {
     "my_prs.session.needs_close_old": "旧会话仍在运行。请先关闭旧窗口。",
     "my_prs.session.cancelled": "已取消。",
     "my_prs.session.history_title": "历史会话",
+    "my_prs.session.current": "当前",
     "my_prs.session.shared": "该目录还被其他仓库使用。",
     "my_prs.session.previous": "上一会话本机地址：",
     "my_prs.session.invalid": "无法处理这次会话请求。",

@@ -112,6 +112,113 @@ def test_create_new_asks_to_close_running_session(tmp_path: Path) -> None:
     history = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "history"})
     assert "历史会话" in history.text
     assert "mem-1" in history.text
+    assert "当前" in history.text
+
+
+def _open_cli(client: TestClient) -> None:
+    opened = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "open"})
+    assert "已打开会话。" in opened.text
+
+
+def test_continue_with_other_tool_keeps_entry_after_close_old(tmp_path: Path) -> None:
+    assembled = assemble(data_dir=tmp_path / "data", config_path=tmp_path / "missing.toml")
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app)
+    _open_cli(client)
+    blocked = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "continue_with",
+            "entry": "cursor-editor",
+        },
+    )
+    assert "旧会话仍在运行" in blocked.text
+    assert 'name="entry" value="cursor-editor"' in blocked.text
+    continued = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "continue_with",
+            "entry": "cursor-editor",
+            "close_old": "1",
+        },
+    )
+    assert "已打开会话。" in continued.text
+    history = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "history"})
+    assert "cursor-editor" in history.text
+    assert "mem-2" in history.text
+
+
+def test_create_new_other_keeps_entry_after_close_old(tmp_path: Path) -> None:
+    assembled = assemble(data_dir=tmp_path / "data", config_path=tmp_path / "missing.toml")
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app)
+    _open_cli(client)
+    blocked = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "create_new_other",
+            "entry": "cursor-editor",
+        },
+    )
+    assert "旧会话仍在运行" in blocked.text
+    created = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "create_new_other",
+            "entry": "cursor-editor",
+            "close_old": "1",
+        },
+    )
+    assert "已打开会话。" in created.text
+    history = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "history"})
+    assert "cursor-editor" in history.text
+    assert "mem-2" in history.text
+
+
+def test_restore_history_keeps_session_after_close_old(tmp_path: Path) -> None:
+    assembled = assemble(data_dir=tmp_path / "data", config_path=tmp_path / "missing.toml")
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app)
+    _open_cli(client)
+    _post_session(
+        client,
+        {"repo": "octo/demo", "number": "1", "action": "create_new", "close_old": "1"},
+    )
+    blocked = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "restore_history",
+            "entry": "cursor-cli",
+            "session_id": "mem-1",
+        },
+    )
+    assert "旧会话仍在运行" in blocked.text
+    assert 'name="session_id" value="mem-1"' in blocked.text
+    restored = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "restore_history",
+            "entry": "cursor-cli",
+            "session_id": "mem-1",
+            "close_old": "1",
+        },
+    )
+    assert "已恢复会话。" in restored.text or "会话已在运行" in restored.text
+    history = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "history"})
+    assert "mem-1 当前" in history.text
+    assert "mem-2 当前" not in history.text
 
 
 def test_view_shows_remind_text() -> None:
