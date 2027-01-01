@@ -23,6 +23,7 @@ from dev_workbench.domain.viewer import Viewer
 from dev_workbench.services.item_session_support import (
     choose,
     denied,
+    others,
     preferred,
     prompt,
     session,
@@ -78,6 +79,7 @@ class OpenResult:
 
 class ItemSessionService(Protocol):
     def installed_entries(self) -> Sequence[str]: ...
+    def other_entries(self, viewer: Viewer, ref: ItemRef) -> Sequence[str]: ...
     def open(
         self,
         viewer: Viewer,
@@ -95,13 +97,7 @@ class ItemSessionService(Protocol):
     ) -> OpenResult: ...
     def history(self, viewer: Viewer, ref: ItemRef) -> OpenResult: ...
     def restore_history(
-        self,
-        viewer: Viewer,
-        ref: ItemRef,
-        entry: str,
-        session_id: str,
-        *,
-        close_old: bool = False,
+        self, viewer: Viewer, ref: ItemRef, entry: str, session_id: str, *, close_old: bool = False
     ) -> OpenResult: ...
     def register_work_dir(self, ref: ItemRef, work_dir: str) -> None: ...
     def pull_request_ref(self, repo: str, number: int) -> ItemRef: ...
@@ -128,6 +124,12 @@ class LocalItemSessionService:
 
     def installed_entries(self) -> Sequence[str]:
         return tuple(entry.id for entry in self._agents.installed_entries())
+
+    def other_entries(self, viewer: Viewer, ref: ItemRef) -> Sequence[str]:
+        ids = tuple(self.installed_entries())
+        current = self._sessions.current(viewer.owner_id, ref)
+        config = self._repos.get(ref.repo, RepoSessionConfig())
+        return others(ids, choose(current, config.agent_entry, self._default_entry, ids, None))
 
     def pull_request_ref(self, repo: str, number: int) -> ItemRef:
         owner, name = repo.split("/", 1)

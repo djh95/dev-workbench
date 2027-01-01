@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -26,6 +26,7 @@ class MyPrRow:
     remind: str
     repo: str
     number: int
+    other_entries: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -37,14 +38,21 @@ class MyPrsView:
     actions: tuple[tuple[str, str, bool], ...]
     columns: tuple[str, ...]
     open_label: str
+    menu_label: str
+    create_new_label: str
+    create_new_other_label: str
+    continue_label: str
+    history_label: str
 
 
 def build_view(
     cards: Sequence[ItemCard],
     query: MyPrQuery,
     now: datetime,
+    other_entries: Mapping[tuple[str, int], Sequence[str]] | None = None,
 ) -> MyPrsView:
-    rows = tuple(_row(card, now) for card in cards)
+    chosen = {} if other_entries is None else other_entries
+    rows = tuple(_row(card, now, chosen) for card in cards)
     return MyPrsView(
         title=text(MY_PRS_COPY, "my_prs.title"),
         empty=text(MY_PRS_COPY, "my_prs.empty"),
@@ -70,10 +78,17 @@ def build_view(
             text(MY_PRS_COPY, "my_prs.column.session"),
         ),
         open_label=text(MY_PRS_COPY, "my_prs.session.open"),
+        menu_label=text(MY_PRS_COPY, "my_prs.session.menu"),
+        create_new_label=text(MY_PRS_COPY, "my_prs.session.create_new"),
+        create_new_other_label=text(MY_PRS_COPY, "my_prs.session.create_new_other"),
+        continue_label=text(MY_PRS_COPY, "my_prs.session.continue_with"),
+        history_label=text(MY_PRS_COPY, "my_prs.session.history"),
     )
 
 
-def _row(card: ItemCard, now: datetime) -> MyPrRow:
+def _row(
+    card: ItemCard, now: datetime, other_entries: Mapping[tuple[str, int], Sequence[str]]
+) -> MyPrRow:
     extra = max(len(card.reasons) - 1, 0)
     stay = max((now - card.since).days, 0)
     return MyPrRow(
@@ -89,4 +104,7 @@ def _row(card: ItemCard, now: datetime) -> MyPrRow:
         remind=text(MY_PRS_COPY, "my_prs.remind") if card.needs_review_remind else "",
         repo=f"{card.ref.repo.owner}/{card.ref.repo.name}",
         number=card.ref.number,
+        other_entries=tuple(
+            other_entries.get((f"{card.ref.repo.owner}/{card.ref.repo.name}", card.ref.number), ())
+        ),
     )

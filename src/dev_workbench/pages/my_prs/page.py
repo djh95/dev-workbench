@@ -45,6 +45,7 @@ _STATUS_KEYS = {
     OpenStatus.NEEDS_SWITCH_CONFIRM: "my_prs.session.needs_switch_confirm",
     OpenStatus.NEEDS_CLOSE_OLD: "my_prs.session.needs_close_old",
     OpenStatus.CANCELLED: "my_prs.session.cancelled",
+    OpenStatus.HISTORY: "my_prs.session.history_title",
 }
 
 
@@ -86,7 +87,13 @@ class MyPrsPage(Page):
         query = _query_from_request(request)
         viewer = self._session.current_viewer()
         cards = self._service.list(viewer, query)
-        view = build_view(cards, query, self._now())
+        others = {
+            (f"{card.ref.repo.owner}/{card.ref.repo.name}", card.ref.number): tuple(
+                self._item_sessions.other_entries(viewer, card.ref)
+            )
+            for card in cards
+        }
+        view = build_view(cards, query, self._now(), others)
         html = _TEMPLATES.get_template("list.html").render(
             {
                 "request": request,
@@ -112,10 +119,23 @@ class MyPrsPage(Page):
             work_dir = form.get("work_dir", "")
             path = Path(work_dir)
             if not path.is_absolute() or not path.is_dir():
-                return self._result_html(request, repo, number, action, None, invalid=True)
+                retry = form.get("retry_action") or "open"
+                return self._result_html(
+                    request,
+                    repo,
+                    number,
+                    retry,
+                    OpenResult(OpenStatus.NEEDS_WORK_DIR),
+                    form=form,
+                )
             self._item_sessions.register_work_dir(ref, work_dir)
-            opened = self._item_sessions.open(viewer, ref)
-            return self._result_html(request, repo, number, "open", opened)
+            retry = form.get("retry_action") or "open"
+            retry_form = dict(form)
+            retry_form["action"] = retry
+            result = self._run_action(viewer, ref, retry, retry_form)
+            if result is None:
+                return self._result_html(request, repo, number, retry, None, invalid=True)
+            return self._result_html(request, repo, number, retry, result, form=retry_form)
         result = self._run_action(viewer, ref, action, form)
         if result is None:
             return self._result_html(request, repo, number, action, None, invalid=True)
@@ -129,15 +149,30 @@ class MyPrsPage(Page):
     def _run_action(
         self, viewer: Viewer, ref: ItemRef, action: str, form: Mapping[str, str]
     ) -> OpenResult | None:
-        if action != "open":
-            return None
-        return self._item_sessions.open(
-            viewer,
-            ref,
-            form.get("entry") or None,
-            form.get("decision") or None,
-            close_old=form.get("close_old") == "1",
-        )
+        entry = form.get("entry") or None
+        close_old = form.get("close_old") == "1"
+        if action == "open":
+            return self._item_sessions.open(
+                viewer, ref, entry, form.get("decision") or None, close_old=close_old
+            )
+        if action == "create_new":
+            return self._item_sessions.create_new(viewer, ref, entry, close_old=close_old)
+        if action == "create_new_other":
+            return self._item_sessions.create_new(viewer, ref, entry, close_old=close_old)
+        if action == "continue_with":
+            if entry is None:
+                return None
+            return self._item_sessions.continue_with(viewer, ref, entry, close_old=close_old)
+        if action == "history":
+            return self._item_sessions.history(viewer, ref)
+        if action == "restore_history":
+            session_id = form.get("session_id", "")
+            if entry is None or session_id == "":
+                return None
+            return self._item_sessions.restore_history(
+                viewer, ref, entry, session_id, close_old=close_old
+            )
+        return None
 
     def _result_html(
         self,
@@ -165,10 +200,13 @@ class MyPrsPage(Page):
                 "number": number,
                 "action": action,
                 "entry": "" if form is None else form.get("entry", ""),
+                "session_id": "" if form is None else form.get("session_id", ""),
                 "decision": "" if form is None else form.get("decision", ""),
+                "close_old": "" if form is None else form.get("close_old", ""),
                 "message": message,
                 "status": "" if status is None else status.value,
                 "installed": () if result is None else result.installed,
+                "history": () if result is None else result.history,
                 "previous_path": "" if result is None else result.previous_path,
                 "shared": False if result is None else result.shared_work_dir,
                 "handoff_text": handoff_text,

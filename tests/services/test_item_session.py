@@ -223,6 +223,17 @@ def test_missing_item_is_not_found(tmp_path: Path) -> None:
 def test_installed_entries_hide_missing_tools(tmp_path: Path) -> None:
     service, _agents, _sessions = _service(tmp_path, entries=(CLI,))
     assert service.installed_entries() == ("cursor-cli",)
+    assert service.other_entries(VIEWER, REF) == ()
+
+
+def test_other_entries_exclude_current_tool(tmp_path: Path) -> None:
+    service, _agents, _sessions = _service(
+        tmp_path, entries=(EDITOR, CLI), default_entry="cursor-cli"
+    )
+    assert service.other_entries(VIEWER, REF) == ("cursor-editor",)
+    opened = service.open(VIEWER, REF)
+    assert opened.session is not None
+    assert service.other_entries(VIEWER, REF) == ("cursor-editor",)
 
 
 def test_missing_cli_session_degrades(tmp_path: Path) -> None:
