@@ -1,13 +1,14 @@
-"""待我检视页面。只通过应用服务取数据。"""
+"""待我检视页面。只通过应用服务取数据和做本地标记。"""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from dev_workbench.pages.base import Page
@@ -64,4 +65,86 @@ class ReviewQueuePage(Page):
             )
             return HTMLResponse(html)
 
+        @router.post("/mark")
+        def mark(
+            request: Request,
+            forge: str = Form(),
+            owner: str = Form(),
+            name: str = Form(),
+            number: int = Form(),
+            mark: str = Form(),
+        ) -> RedirectResponse:
+            self._service.mark_review(
+                self._session.current_viewer(),
+                forge=forge,
+                owner=owner,
+                name=name,
+                number=number,
+                mark=mark,
+            )
+            return _back(request)
+
+        @router.post("/dismiss")
+        def dismiss(
+            request: Request,
+            forge: str = Form(),
+            owner: str = Form(),
+            name: str = Form(),
+            number: int = Form(),
+        ) -> RedirectResponse:
+            self._service.dismiss_review(
+                self._session.current_viewer(),
+                forge=forge,
+                owner=owner,
+                name=name,
+                number=number,
+            )
+            return _back(request)
+
+        @router.post("/restore")
+        def restore(
+            request: Request,
+            forge: str = Form(),
+            owner: str = Form(),
+            name: str = Form(),
+            number: int = Form(),
+        ) -> RedirectResponse:
+            self._service.restore_review(
+                self._session.current_viewer(),
+                forge=forge,
+                owner=owner,
+                name=name,
+                number=number,
+            )
+            return _back(request)
+
+        @router.post("/pin")
+        def pin(
+            request: Request,
+            forge: str = Form(),
+            owner: str = Form(),
+            name: str = Form(),
+            number: int = Form(),
+            on: str = Form(),
+        ) -> RedirectResponse:
+            self._service.pin_review(
+                self._session.current_viewer(),
+                forge=forge,
+                owner=owner,
+                name=name,
+                number=number,
+                on=on == "1",
+            )
+            return _back(request)
+
         return router
+
+
+def _back(request: Request) -> RedirectResponse:
+    parsed = urlparse(request.headers.get("referer", ""))
+    host = request.headers.get("host", "")
+    if parsed.netloc and parsed.netloc != host:
+        return RedirectResponse("/review-queue/", status_code=303)
+    path = parsed.path if parsed.path.startswith("/review-queue") else "/review-queue/"
+    target = f"{path}?{parsed.query}" if parsed.query else path
+    return RedirectResponse(target, status_code=303)

@@ -14,6 +14,10 @@ from dev_workbench.services.review import ReviewRow
 
 @dataclass(frozen=True)
 class ReviewQueueItem:
+    forge: str
+    owner: str
+    name: str
+    number: int
     repo_and_number: str
     title: str
     url: str | None
@@ -24,7 +28,10 @@ class ReviewQueueItem:
     change_lines: int
     checks: str
     wait_days: int
+    my_turn: bool
+    ignored: bool
     large_change: bool
+    pinned: bool
 
 
 @dataclass(frozen=True)
@@ -40,6 +47,13 @@ class ReviewQueueView:
     rows: tuple[ReviewQueueItem, ...]
     large_rows: tuple[ReviewQueueItem, ...]
     large_label: str
+    mark_partial: str
+    mark_waiting: str
+    mark_done: str
+    dismiss: str
+    restore: str
+    pin: str
+    unpin: str
 
 
 def build_view(
@@ -73,10 +87,18 @@ def build_view(
             text(REVIEW_QUEUE_COPY, "review_queue.column.lines"),
             text(REVIEW_QUEUE_COPY, "review_queue.column.checks"),
             text(REVIEW_QUEUE_COPY, "review_queue.column.days"),
+            text(REVIEW_QUEUE_COPY, "review_queue.column.actions"),
         ),
         rows=tuple(item for item in items if not item.large_change),
         large_rows=tuple(item for item in items if item.large_change),
         large_label=text(REVIEW_QUEUE_COPY, "review_queue.large"),
+        mark_partial=text(REVIEW_QUEUE_COPY, "review_queue.mark.partial"),
+        mark_waiting=text(REVIEW_QUEUE_COPY, "review_queue.mark.waiting_author"),
+        mark_done=text(REVIEW_QUEUE_COPY, "review_queue.mark.done"),
+        dismiss=text(REVIEW_QUEUE_COPY, "review_queue.dismiss"),
+        restore=text(REVIEW_QUEUE_COPY, "review_queue.restore"),
+        pin=text(REVIEW_QUEUE_COPY, "review_queue.pin"),
+        unpin=text(REVIEW_QUEUE_COPY, "review_queue.unpin"),
     )
 
 
@@ -96,6 +118,10 @@ def _item(row: ReviewRow, now: datetime) -> ReviewQueueItem:
     )
     ref = row.card.ref
     return ReviewQueueItem(
+        forge=ref.repo.forge,
+        owner=ref.repo.owner,
+        name=ref.repo.name,
+        number=ref.number,
         repo_and_number=f"{ref.repo.owner}/{ref.repo.name}#{ref.number}",
         title=row.card.title,
         url=https_url(row.card.url),
@@ -106,5 +132,8 @@ def _item(row: ReviewRow, now: datetime) -> ReviewQueueItem:
         change_lines=row.change_lines,
         checks=checks,
         wait_days=max((now - row.card.since).days, 0),
+        my_turn=row.card.turn.value == "me",
+        ignored=row.card.status == "ignored",
         large_change=row.large_change,
+        pinned=row.review_pinned,
     )
