@@ -29,6 +29,7 @@ from dev_workbench.infra.catalog import ConfiguredCatalog
 from dev_workbench.infra.clock import UtcClock
 from dev_workbench.infra.config import LocalConfig, load_local_config
 from dev_workbench.infra.db.connection import DatabaseError, ReadonlyDatabase
+from dev_workbench.infra.db.tracking import SqliteTrackingRepository
 from dev_workbench.infra.db.work_items import SqliteWorkItemRepository
 from dev_workbench.infra.forges.github.gateway import GitHubGateway
 from dev_workbench.infra.instance_lock import InstanceLock
@@ -101,9 +102,9 @@ def assemble(
     session = LocalSessionService(gateway, catalog, watched, words)
     clock = UtcClock()
     my_prs = LocalMyPullRequestsService(items, catalog, clock)
-    handoff = LocalHandoffService(items, catalog, clock)
-    item_sessions = _item_sessions(data_dir, config, catalog, items, clock)
     review = MemoryReviewService(items, MemoryTrackingRepository(), catalog, clock)
+    handoff = LocalHandoffService(items, catalog, clock, review)
+    item_sessions = _item_sessions(data_dir, config, catalog, items, clock)
     chosen: dict[str, Page] = {}
     for page in (
         MyPrsPage(my_prs, session, clock.now, item_sessions, handoff),
@@ -312,6 +313,48 @@ def query_my_prs_json(
         assembled.close()
 
 
+def query_review_queue_json(
+    *,
+    data_dir: Path,
+    config_path: Path | None = None,
+    database_path: Path | None = None,
+    only_mine: bool = True,
+    include_drafts: bool = False,
+    viewer: Viewer | None = None,
+) -> str:
+    """只读打开本地库，经 ReviewService 输出检视队列 JSON。不执行同步。"""
+    assembled = _assemble_readonly(
+        data_dir=data_dir, config_path=config_path, database_path=database_path, viewer=viewer
+    )
+    try:
+        rows = assembled.review.queue(
+            assembled.viewer, only_mine=only_mine, include_drafts=include_drafts
+        )
+        payload = {
+            "format_version": _JSON_FORMAT_VERSION,
+            "items": [
+                {
+                    "repo": f"{row.card.ref.repo.owner}/{row.card.ref.repo.name}",
+                    "number": row.card.ref.number,
+                    "title": row.card.title,
+                    "url": https_url(row.card.url),
+                    "status": row.card.status,
+                    "turn": row.card.turn.value,
+                    "matched_files": [changed.path for changed in row.matched_files],
+                    "change_lines": row.change_lines,
+                    "checks": None if row.checks is None else row.checks.value,
+                    "since": row.card.since.isoformat(),
+                    "head_sha": None if row.card.head_sha is None else row.card.head_sha.value,
+                    "last_reviewed_sha": row.last_reviewed_sha,
+                }
+                for row in rows
+            ],
+        }
+        return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    finally:
+        assembled.close()
+
+
 def render_push_handoff(
     *,
     data_dir: Path,
@@ -339,9 +382,37 @@ def render_push_handoff(
         assembled.close()
 
 
+def render_review_handoff(
+    *,
+    data_dir: Path,
+    repo: str,
+    number: int,
+    config_path: Path | None = None,
+    database_path: Path | None = None,
+    viewer: Viewer | None = None,
+) -> str:
+    """只读打开本地库，生成检视这个 PR 交接文本。"""
+    assembled = _assemble_readonly(
+        data_dir=data_dir, config_path=config_path, database_path=database_path, viewer=viewer
+    )
+    try:
+        owner, name = repo.split("/", 1)
+        ref = ItemRef(
+            repo=RepoRef(forge="github", owner=owner, name=name),
+            kind=ItemKind.PULL_REQUEST,
+            number=number,
+        )
+        return assembled.handoff.render(assembled.viewer, ref, HandoffKind.REVIEW_PR)
+    except NotFoundError as err:
+        raise ValueError(str(err)) from err
+    finally:
+        assembled.close()
+
+
 @dataclass(frozen=True)
 class _ReadonlyApp:
     my_prs: LocalMyPullRequestsService
+    review: MemoryReviewService
     handoff: LocalHandoffService
     viewer: Viewer
     database: ReadonlyDatabase
@@ -366,6 +437,8 @@ def _assemble_readonly(
     catalog = ConfiguredCatalog(config)
     clock = UtcClock()
     items = SqliteWorkItemRepository(database)
+    tracking = SqliteTrackingRepository(database)
+    review = MemoryReviewService(items, tracking, catalog, clock)
     resolved = (
         viewer
         or LocalSessionService(
@@ -377,7 +450,8 @@ def _assemble_readonly(
     )
     return _ReadonlyApp(
         my_prs=LocalMyPullRequestsService(items, catalog, clock),
-        handoff=LocalHandoffService(items, catalog, clock),
+        review=review,
+        handoff=LocalHandoffService(items, catalog, clock, review),
         viewer=resolved,
         database=database,
     )
