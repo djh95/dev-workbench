@@ -1,4 +1,4 @@
-"""待我检视页的会话动作。只调用条目会话服务。"""
+"""待我检视页的会话动作。只调用条目会话服务和交接服务。"""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from fastapi.templating import Jinja2Templates
 from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.review_queue.copy import REVIEW_QUEUE_COPY
 from dev_workbench.pages.security import current_csrf
+from dev_workbench.services.handoff import HandoffKind, HandoffService
 from dev_workbench.services.item_session import ItemRef, ItemSessionService, OpenResult, OpenStatus
 from dev_workbench.services.session import Viewer
 
@@ -40,6 +41,7 @@ _STATUS_KEYS = {
 def session_page(
     request: Request,
     sessions: ItemSessionService,
+    handoff: HandoffService,
     viewer: Viewer,
     form: Mapping[str, str],
 ) -> HTMLResponse:
@@ -51,16 +53,25 @@ def session_page(
     number = int(number_text)
     ref = sessions.pull_request_ref(repo, number)
     if action == "register_work_dir":
-        return _register(request, sessions, viewer, ref, repo, number, form)
+        return _register(request, sessions, handoff, viewer, ref, repo, number, form)
     result = run_action(sessions, viewer, ref, action, form)
     if result is None:
         return result_html(request, repo, number, action, None, invalid=True)
-    return result_html(request, repo, number, action, result, form=form)
+    return result_html(
+        request,
+        repo,
+        number,
+        action,
+        result,
+        form=form,
+        handoff_text=_review_handoff(handoff, viewer, ref, result),
+    )
 
 
 def _register(
     request: Request,
     sessions: ItemSessionService,
+    handoff: HandoffService,
     viewer: Viewer,
     ref: ItemRef,
     repo: str,
@@ -80,7 +91,23 @@ def _register(
     result = run_action(sessions, viewer, ref, retry, retry_form)
     if result is None:
         return result_html(request, repo, number, retry, None, invalid=True)
-    return result_html(request, repo, number, retry, result, form=retry_form)
+    return result_html(
+        request,
+        repo,
+        number,
+        retry,
+        result,
+        form=retry_form,
+        handoff_text=_review_handoff(handoff, viewer, ref, result),
+    )
+
+
+def _review_handoff(
+    handoff: HandoffService, viewer: Viewer, ref: ItemRef, result: OpenResult
+) -> str:
+    if result.status is not OpenStatus.RESTORE_FAILED:
+        return ""
+    return handoff.render(viewer, ref, HandoffKind.REVIEW_PR)
 
 
 def run_action(
@@ -119,6 +146,7 @@ def result_html(
     *,
     invalid: bool = False,
     form: Mapping[str, str] | None = None,
+    handoff_text: str = "",
 ) -> HTMLResponse:
     status = None if result is None else result.status
     message = text(REVIEW_QUEUE_COPY, "review_queue.session.invalid")
@@ -143,6 +171,7 @@ def result_html(
             "history": () if result is None else result.history,
             "previous_path": "" if result is None else result.previous_path,
             "shared": False if result is None else result.shared_work_dir,
+            "handoff_text": handoff_text,
             "labels": {
                 key: text(REVIEW_QUEUE_COPY, key) for key in REVIEW_QUEUE_COPY if "session" in key
             },

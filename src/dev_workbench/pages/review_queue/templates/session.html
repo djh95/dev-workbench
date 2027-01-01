@@ -71,5 +71,9 @@
 </form>
 {% endfor %}
 {% endif %}
+{% if handoff_text %}
+<p>{{ labels["review_queue.session.copy_handoff"] }}</p>
+<pre>{{ handoff_text }}</pre>
+{% endif %}
 <p><a href="/review-queue/">{{ labels["review_queue.session.back"] }}</a></p>
 {% endblock %}

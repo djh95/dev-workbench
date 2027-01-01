@@ -16,6 +16,7 @@ from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.review_queue.session_actions import session_page
 from dev_workbench.pages.review_queue.view_model import build_view
 from dev_workbench.pages.security import current_csrf
+from dev_workbench.services.handoff import HandoffService
 from dev_workbench.services.item_session import ItemSessionService
 from dev_workbench.services.review import ReviewService
 from dev_workbench.services.session import SessionService
@@ -40,11 +41,13 @@ class ReviewQueuePage(Page):
         session: SessionService,
         now: Callable[[], datetime],
         item_sessions: ItemSessionService,
+        handoff: HandoffService,
     ) -> None:
         self._service = service
         self._session = session
         self._now = now
         self._item_sessions = item_sessions
+        self._handoff = handoff
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -85,6 +88,7 @@ class ReviewQueuePage(Page):
             return session_page(
                 request,
                 self._item_sessions,
+                self._handoff,
                 self._session.current_viewer(),
                 {key: str(value) for key, value in form.items()},
             )

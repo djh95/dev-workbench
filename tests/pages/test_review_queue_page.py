@@ -39,6 +39,7 @@ from dev_workbench.domain.viewer import Viewer
 from dev_workbench.infra.paths import ensure_private_dir
 from dev_workbench.pages.review_queue import ReviewQueuePage
 from dev_workbench.pages.review_queue.view_model import build_view
+from dev_workbench.services.handoff import LocalHandoffService
 from dev_workbench.services.item_session import LocalItemSessionService, RepoSessionConfig
 from dev_workbench.services.my_prs import ItemCard
 from dev_workbench.services.review import MemoryReviewService, ReviewRow
@@ -128,29 +129,43 @@ def _patch(
 def _client(
     tmp_path: Path, patch: ItemPatch, extra: ItemPatch | None = None
 ) -> tuple[TestClient, MemoryTrackingRepository]:
+    client, tracking, _agents = _session_client(tmp_path, patch, extra)
+    return client, tracking
+
+
+def _session_client(
+    tmp_path: Path, patch: ItemPatch, extra: ItemPatch | None = None
+) -> tuple[TestClient, MemoryTrackingRepository, MemoryLocalAgent]:
     items = MemoryWorkItemRepository()
     items.apply((patch,) if extra is None else (patch, extra))
     tracking = MemoryTrackingRepository()
     service = MemoryReviewService(items, tracking, _Catalog(), FrozenClock(NOW))
     work = ensure_private_dir(tmp_path / "work")
+    agents = MemoryLocalAgent(
+        entries=(
+            AgentEntry(id="cursor-cli", can_restore=True, sends_to_external_model=True),
+            AgentEntry(id="cursor-editor", can_restore=False, sends_to_external_model=True),
+        )
+    )
     sessions = LocalItemSessionService(
         items,
         MemoryAgentSessionRepository(),
-        MemoryLocalAgent(
-            entries=(
-                AgentEntry(id="cursor-cli", can_restore=True, sends_to_external_model=True),
-                AgentEntry(id="cursor-editor", can_restore=False, sends_to_external_model=True),
-            )
-        ),
+        agents,
         FrozenClock(NOW),
         {REPO: RepoSessionConfig(str(work), "", True)},
         "cursor-cli",
     )
-    page = ReviewQueuePage(service, _Session(), FrozenClock(NOW).now, sessions)
+    page = ReviewQueuePage(
+        service,
+        _Session(),
+        FrozenClock(NOW).now,
+        sessions,
+        LocalHandoffService(items, _Catalog(), FrozenClock(NOW), service),
+    )
     app = create_app(tmp_path / "data", pages=[page])
     client = TestClient(app, base_url="http://127.0.0.1")
     _login(client, app.state)
-    return client, tracking
+    return client, tracking, agents
 
 
 def test_page_lists_row_and_folds_large_change(tmp_path: Path) -> None:
@@ -367,3 +382,74 @@ def test_continue_with_other_tool_hides_current_entry(tmp_path: Path) -> None:
     switched = client.get("/review-queue/")
     assert "cursor-cli" in switched.text
     assert 'value="cursor-editor"' not in switched.text
+
+
+def test_restore_failed_shows_review_handoff(tmp_path: Path) -> None:
+    client, _tracking, agents = _session_client(tmp_path, _patch())
+    opened = _post_session(
+        client,
+        {"repo": "octo/demo", "number": "1", "action": "open", "entry": "cursor-editor"},
+    )
+    assert "已打开会话。" in opened.text
+    agents.stop("cursor-editor", "mem-1")
+    failed = _post_session(
+        client,
+        {"repo": "octo/demo", "number": "1", "action": "open", "entry": "cursor-editor"},
+    )
+    assert "无法按原会话恢复。" in failed.text
+    assert "复制交接文本" in failed.text
+    assert "# 检视这个 PR" in failed.text
+    assert "安全提醒" in failed.text
+    assert "abcdef1" in failed.text
+
+
+def test_register_work_dir_retries_original_menu_action(tmp_path: Path) -> None:
+    missing = tmp_path / "missing-work"
+    config = tmp_path / "config.toml"
+    config.write_text(
+        "\n".join(
+            (
+                "[[repositories]]",
+                'full_name = "octo/demo"',
+                f'local_dir = "{missing.as_posix()}"',
+                "allow_external_model = true",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    assembled = assemble(data_dir=tmp_path / "data", config_path=config)
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app.state)
+    blocked = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "create_new",
+            "entry": "cursor-cli",
+            "close_old": "1",
+        },
+    )
+    assert "请先登记本机工作目录。" in blocked.text
+    assert 'name="retry_action" value="create_new"' in blocked.text
+    assert 'name="entry" value="cursor-cli"' in blocked.text
+    assert 'name="close_old" value="1"' in blocked.text
+    work = tmp_path / "picked"
+    work.mkdir()
+    created = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "register_work_dir",
+            "retry_action": "create_new",
+            "entry": "cursor-cli",
+            "close_old": "1",
+            "work_dir": str(work),
+        },
+    )
+    assert "已打开会话。" in created.text
+    history = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "history"})
+    assert "mem-1" in history.text
+    assert "当前" in history.text
