@@ -24,7 +24,7 @@
 <form method="post" action="/my-prs/session">
   <input type="hidden" name="repo" value="{{ repo }}" />
   <input type="hidden" name="number" value="{{ number }}" />
-  <input type="hidden" name="action" value="{{ action if action != 'history' else 'open' }}" />
+  <input type="hidden" name="action" value="open" />
   <input type="hidden" name="entry" value="{{ entry }}" />
   <button type="submit">{{ entry }}</button>
 </form>
@@ -45,26 +45,12 @@
 <form method="post" action="/my-prs/session">
   <input type="hidden" name="repo" value="{{ repo }}" />
   <input type="hidden" name="number" value="{{ number }}" />
-  <input type="hidden" name="action" value="{{ action }}" />
+  <input type="hidden" name="action" value="open" />
   <input type="hidden" name="close_old" value="1" />
   {% if entry %}<input type="hidden" name="entry" value="{{ entry }}" />{% endif %}
-  {% if session_id %}<input type="hidden" name="session_id" value="{{ session_id }}" />{% endif %}
   {% if decision %}<input type="hidden" name="decision" value="{{ decision }}" />{% endif %}
   <button type="submit">{{ labels["my_prs.session.close_old"] }}</button>
 </form>
-{% endif %}
-{% if status == "history" %}
-{% for item in history %}
-<p>{{ item.entry }} {{ item.session_id }} {% if item.is_current %}{{ labels["my_prs.session.current"] }}{% endif %}</p>
-<form method="post" action="/my-prs/session">
-  <input type="hidden" name="repo" value="{{ repo }}" />
-  <input type="hidden" name="number" value="{{ number }}" />
-  <input type="hidden" name="action" value="restore_history" />
-  <input type="hidden" name="entry" value="{{ item.entry }}" />
-  <input type="hidden" name="session_id" value="{{ item.session_id }}" />
-  <button type="submit">{{ labels["my_prs.session.restore"] }}</button>
-</form>
-{% endfor %}
 {% endif %}
 {% if handoff_text %}
 <p>{{ labels["my_prs.session.copy_handoff"] }}</p>

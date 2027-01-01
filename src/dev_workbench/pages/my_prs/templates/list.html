@@ -37,55 +37,6 @@
           <input type="hidden" name="action" value="open" />
           <button type="submit">{{ view.open_label }}</button>
         </form>
-        <details>
-          <summary>{{ view.menu_label }}</summary>
-          <form method="post" action="/my-prs/session">
-            <input type="hidden" name="repo" value="{{ row.repo }}" />
-            <input type="hidden" name="number" value="{{ row.number }}" />
-            <input type="hidden" name="action" value="open" />
-            <button type="submit">{{ view.open_label }}</button>
-          </form>
-          <form method="post" action="/my-prs/session">
-            <input type="hidden" name="repo" value="{{ row.repo }}" />
-            <input type="hidden" name="number" value="{{ row.number }}" />
-            <input type="hidden" name="action" value="create_new" />
-            <button type="submit">{{ view.create_new_label }}</button>
-          </form>
-          {% if view.installed %}
-          <form method="post" action="/my-prs/session">
-            <input type="hidden" name="repo" value="{{ row.repo }}" />
-            <input type="hidden" name="number" value="{{ row.number }}" />
-            <input type="hidden" name="action" value="create_new_other" />
-            <label>{{ view.create_new_other_label }}
-              <select name="entry">
-                {% for entry in view.installed %}
-                <option value="{{ entry }}">{{ entry }}</option>
-                {% endfor %}
-              </select>
-            </label>
-            <button type="submit">{{ view.create_new_other_label }}</button>
-          </form>
-          <form method="post" action="/my-prs/session">
-            <input type="hidden" name="repo" value="{{ row.repo }}" />
-            <input type="hidden" name="number" value="{{ row.number }}" />
-            <input type="hidden" name="action" value="continue_with" />
-            <label>{{ view.continue_label }}
-              <select name="entry">
-                {% for entry in view.installed %}
-                <option value="{{ entry }}">{{ entry }}</option>
-                {% endfor %}
-              </select>
-            </label>
-            <button type="submit">{{ view.continue_label }}</button>
-          </form>
-          {% endif %}
-          <form method="post" action="/my-prs/session">
-            <input type="hidden" name="repo" value="{{ row.repo }}" />
-            <input type="hidden" name="number" value="{{ row.number }}" />
-            <input type="hidden" name="action" value="history" />
-            <button type="submit">{{ view.history_label }}</button>
-          </form>
-        </details>
       </td>
     </tr>
     {% endfor %}

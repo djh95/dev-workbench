@@ -18,7 +18,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `WorkItemRepository`、`SyncStateRepository`、`SyncState`、`SyncStatus`、`Clock` | F4 | F10 假实现；A3 写入读取；A15 查询与清理；A17 索引与范围成员；A16 同步状态 | 同步与服务 |
 | `AgentSession`、`AgentSessionRepository` | A12 | A12 内存假实现与 SQLite | 条目会话 |
 | `LocalAgent` | A13 | A13 内存假实现与 Cursor 入口；A14 补 `session_record_path` | 条目会话 |
-| 条目会话服务 | A18 | A18 已落地；A14 补菜单用例；A19 接到我的 PR 页 | 页面、命令行 |
+| 条目会话服务 | A18 | A18 已落地；A14 补菜单用例；A19 接到我的 PR 页打开当前会话；A20 接 `…` 菜单 | 页面、命令行 |
 | `Page`（含 `required_capability`） | F6 | 各页面 | `app.py` |
 | `SessionService`、`ItemCard`、`MyPrQuery`、`MyPullRequestsService`（协议与假实现） | F7 | F7、A6 | 页面、命令行 |
 | `SyncScope`、`ScopeBatch`、`SyncService` | A5 | A5、A10、B4、B8、C13 | 同步调度、页面、命令行 |
