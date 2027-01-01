@@ -70,16 +70,25 @@ def test_review_queue_page_renders_empty_assemble(tmp_path: Path) -> None:
     assert page.status_code == 200
     assert "待我检视" in page.text
     assert "当前没有符合条件的 PR。" in page.text
+    assert 'action="/review-queue/pin"' in page.text
+    assert 'name="owner"' in page.text
     css = client.get("/static/review-queue.css")
     assert css.status_code == 200
 
 
-def _patch(*, files: int = 1, url: str = "https://example.com/1") -> ItemPatch:
+def _patch(
+    *,
+    files: int = 1,
+    url: str = "https://example.com/1",
+    number: int = 1,
+    title: str = "review me",
+    path_prefix: str = "src",
+) -> ItemPatch:
     return ItemPatch(
-        ref=ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),
+        ref=ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=number),
         summary=Fetched(
             Summary(
-                title="review me",
+                title=title,
                 body="body",
                 url=url,
                 author=OTHER,
@@ -95,7 +104,7 @@ def _patch(*, files: int = 1, url: str = "https://example.com/1") -> ItemPatch:
         files=Fetched(
             Files(
                 files=tuple(
-                    ChangedFile(path=f"src/f{index}.py", additions=1, deletions=0)
+                    ChangedFile(path=f"{path_prefix}/f{index}.py", additions=1, deletions=0)
                     for index in range(files)
                 )
             ),
@@ -108,9 +117,11 @@ def _patch(*, files: int = 1, url: str = "https://example.com/1") -> ItemPatch:
     )
 
 
-def _client(tmp_path: Path, patch: ItemPatch) -> tuple[TestClient, MemoryTrackingRepository]:
+def _client(
+    tmp_path: Path, patch: ItemPatch, extra: ItemPatch | None = None
+) -> tuple[TestClient, MemoryTrackingRepository]:
     items = MemoryWorkItemRepository()
-    items.apply((patch,))
+    items.apply((patch,) if extra is None else (patch, extra))
     tracking = MemoryTrackingRepository()
     service = MemoryReviewService(items, tracking, _Catalog(), FrozenClock(NOW))
     page = ReviewQueuePage(service, _Session(), FrozenClock(NOW).now)
@@ -222,6 +233,24 @@ def test_dismiss_restore_and_pin(tmp_path: Path) -> None:
     assert pinned.status_code == 303
     saved = tracking.get("1", ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1))
     assert saved.review_pinned is True
+
+
+def test_pin_unlisted_pull_request_adds_it_to_queue(tmp_path: Path) -> None:
+    unmatched = _patch(number=2, title="pin me", path_prefix="docs", url="https://example.com/2")
+    client, tracking = _client(tmp_path, _patch(), extra=unmatched)
+    before = client.get("/review-queue/")
+    assert "pin me" not in before.text
+    pinned = _post(
+        client,
+        "/review-queue/pin",
+        {"forge": "github", "owner": "octo", "name": "demo", "number": "2", "on": "1"},
+    )
+    assert pinned.status_code == 303
+    saved = tracking.get("1", ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=2))
+    assert saved.review_pinned is True
+    after = client.get("/review-queue/")
+    assert "pin me" in after.text
+    assert "取消加入" in after.text
 
 
 def test_view_rejects_non_https_links() -> None:

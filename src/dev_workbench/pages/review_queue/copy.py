@@ -39,4 +39,7 @@ REVIEW_QUEUE_COPY: dict[str, str] = {
     "review_queue.restore": "恢复",
     "review_queue.pin": "手动加入",
     "review_queue.unpin": "取消加入",
+    "review_queue.pin.owner": "所有者",
+    "review_queue.pin.name": "仓库",
+    "review_queue.pin.number": "编号",
 }

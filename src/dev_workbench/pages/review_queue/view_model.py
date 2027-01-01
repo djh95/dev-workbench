@@ -54,6 +54,10 @@ class ReviewQueueView:
     restore: str
     pin: str
     unpin: str
+    pin_owner: str
+    pin_name: str
+    pin_number: str
+    pin_forge: str
 
 
 def build_view(
@@ -99,6 +103,10 @@ def build_view(
         restore=text(REVIEW_QUEUE_COPY, "review_queue.restore"),
         pin=text(REVIEW_QUEUE_COPY, "review_queue.pin"),
         unpin=text(REVIEW_QUEUE_COPY, "review_queue.unpin"),
+        pin_owner=text(REVIEW_QUEUE_COPY, "review_queue.pin.owner"),
+        pin_name=text(REVIEW_QUEUE_COPY, "review_queue.pin.name"),
+        pin_number=text(REVIEW_QUEUE_COPY, "review_queue.pin.number"),
+        pin_forge="github",
     )
 
 

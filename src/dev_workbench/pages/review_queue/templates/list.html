@@ -8,6 +8,14 @@
   {% endfor %}
   <a href="{{ view.drafts_href }}">{{ view.drafts_label }}</a>
 </nav>
+<form method="post" action="/review-queue/pin">
+  <input type="hidden" name="forge" value="{{ view.pin_forge }}" />
+  <input type="hidden" name="on" value="1" />
+  <label>{{ view.pin_owner }} <input type="text" name="owner" required /></label>
+  <label>{{ view.pin_name }} <input type="text" name="name" required /></label>
+  <label>{{ view.pin_number }} <input type="number" name="number" min="1" required /></label>
+  <button type="submit">{{ view.pin }}</button>
+</form>
 {% if not view.rows and not view.large_rows %}
 <p>{{ view.empty }}</p>
 {% else %}
