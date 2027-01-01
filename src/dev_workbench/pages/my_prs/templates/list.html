@@ -30,6 +30,14 @@
       <td>{{ row.extra_reasons }}</td>
       <td>{{ row.stay_days }}</td>
       <td>{{ row.next_step }}</td>
+      <td>
+        <form method="post" action="/my-prs/session">
+          <input type="hidden" name="repo" value="{{ row.repo }}" />
+          <input type="hidden" name="number" value="{{ row.number }}" />
+          <input type="hidden" name="action" value="open" />
+          <button type="submit">{{ view.open_label }}</button>
+        </form>
+      </td>
     </tr>
     {% endfor %}
   </tbody>

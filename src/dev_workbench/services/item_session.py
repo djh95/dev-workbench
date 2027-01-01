@@ -17,7 +17,8 @@ from dev_workbench.domain.ports import (
 )
 from dev_workbench.domain.shared.enums import ItemKind
 from dev_workbench.domain.shared.errors import InvalidInputError, NotFoundError
-from dev_workbench.domain.shared.values import ItemRef, RepoRef
+from dev_workbench.domain.shared.values import ItemRef as ItemRef
+from dev_workbench.domain.shared.values import RepoRef
 from dev_workbench.domain.viewer import Viewer
 from dev_workbench.services.item_session_support import (
     choose,
@@ -78,7 +79,13 @@ class OpenResult:
 class ItemSessionService(Protocol):
     def installed_entries(self) -> Sequence[str]: ...
     def open(
-        self, viewer: Viewer, ref: ItemRef, entry: str | None = None, decision: str | None = None
+        self,
+        viewer: Viewer,
+        ref: ItemRef,
+        entry: str | None = None,
+        decision: str | None = None,
+        *,
+        close_old: bool = False,
     ) -> OpenResult: ...
     def create_new(
         self, viewer: Viewer, ref: ItemRef, entry: str | None = None, *, close_old: bool = False
@@ -135,7 +142,13 @@ class LocalItemSessionService:
         self._repos[ref.repo] = replace(current, local_dir=str(path))
 
     def open(
-        self, viewer: Viewer, ref: ItemRef, entry: str | None = None, decision: str | None = None
+        self,
+        viewer: Viewer,
+        ref: ItemRef,
+        entry: str | None = None,
+        decision: str | None = None,
+        *,
+        close_old: bool = False,
     ) -> OpenResult:
         ready = self._ready(viewer, ref)
         if isinstance(ready, OpenResult):
@@ -156,11 +169,20 @@ class LocalItemSessionService:
                 if current is None:
                     raise InvalidInputError("current session is required to keep the old tool")
                 return self._resume_or_choose(
-                    viewer, ref, current, current.entry, prompt_text, shared_dir, ids
+                    viewer,
+                    ref,
+                    current,
+                    current.entry,
+                    prompt_text,
+                    shared_dir,
+                    ids,
+                    close_old=close_old,
                 )
-            return self.continue_with(viewer, ref, preferred_entry)
+            return self.continue_with(viewer, ref, preferred_entry, close_old=close_old)
         chosen = choose(current, config.agent_entry, self._default_entry, ids, entry)
-        return self._resume_or_choose(viewer, ref, current, chosen, prompt_text, shared_dir, ids)
+        return self._resume_or_choose(
+            viewer, ref, current, chosen, prompt_text, shared_dir, ids, close_old=close_old
+        )
 
     def create_new(
         self, viewer: Viewer, ref: ItemRef, entry: str | None = None, *, close_old: bool = False
@@ -260,6 +282,8 @@ class LocalItemSessionService:
         prompt_text: str,
         shared_dir: bool,
         ids: tuple[str, ...],
+        *,
+        close_old: bool = False,
     ) -> OpenResult:
         if chosen is None:
             status = OpenStatus.NEEDS_ENTRY if ids else OpenStatus.ENTRY_MISSING
@@ -269,7 +293,7 @@ class LocalItemSessionService:
         if current is not None and current.entry == chosen:
             work_dir = self._repos.get(ref.repo, RepoSessionConfig()).local_dir
             return self._resume(current, chosen, work_dir, prompt_text, shared_dir, ids)
-        blocked = self._before_new(current, chosen, ids, prompt_text, shared_dir, close_old=False)
+        blocked = self._before_new(current, chosen, ids, prompt_text, shared_dir, close_old)
         if blocked is not None:
             return blocked
         return self._start(

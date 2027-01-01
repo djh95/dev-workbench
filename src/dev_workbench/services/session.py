@@ -6,7 +6,7 @@ from typing import Protocol
 from dev_workbench.domain.ports import ForgeGateway
 from dev_workbench.domain.repo_policy import RepositoryCatalog
 from dev_workbench.domain.shared.values import RepoRef
-from dev_workbench.domain.viewer import Viewer
+from dev_workbench.domain.viewer import Viewer as Viewer
 
 
 class SessionService(Protocol):

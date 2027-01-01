@@ -24,6 +24,8 @@ class MyPrRow:
     turn: str
     is_draft: bool
     remind: str
+    repo: str
+    number: int
 
 
 @dataclass(frozen=True)
@@ -34,9 +36,14 @@ class MyPrsView:
     scopes: tuple[tuple[str, str, bool], ...]
     actions: tuple[tuple[str, str, bool], ...]
     columns: tuple[str, ...]
+    open_label: str
 
 
-def build_view(cards: Sequence[ItemCard], query: MyPrQuery, now: datetime) -> MyPrsView:
+def build_view(
+    cards: Sequence[ItemCard],
+    query: MyPrQuery,
+    now: datetime,
+) -> MyPrsView:
     rows = tuple(_row(card, now) for card in cards)
     return MyPrsView(
         title=text(MY_PRS_COPY, "my_prs.title"),
@@ -60,7 +67,9 @@ def build_view(cards: Sequence[ItemCard], query: MyPrQuery, now: datetime) -> My
             text(MY_PRS_COPY, "my_prs.column.more"),
             text(MY_PRS_COPY, "my_prs.column.days"),
             text(MY_PRS_COPY, "my_prs.column.next"),
+            text(MY_PRS_COPY, "my_prs.column.session"),
         ),
+        open_label=text(MY_PRS_COPY, "my_prs.session.open"),
     )
 
 
@@ -78,4 +87,6 @@ def _row(card: ItemCard, now: datetime) -> MyPrRow:
         turn=text(MY_PRS_COPY, f"my_prs.turn.{card.turn.value}"),
         is_draft=card.is_draft,
         remind=text(MY_PRS_COPY, "my_prs.remind") if card.needs_review_remind else "",
+        repo=f"{card.ref.repo.owner}/{card.ref.repo.name}",
+        number=card.ref.number,
     )

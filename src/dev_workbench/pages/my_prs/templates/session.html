@@ -1,0 +1,60 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>{{ labels["my_prs.session.open"] }}</h1>
+<p>{{ message }}</p>
+{% if shared %}
+<p>{{ labels["my_prs.session.shared"] }}</p>
+{% endif %}
+{% if previous_path %}
+<p>{{ labels["my_prs.session.previous"] }} {{ previous_path }}</p>
+{% endif %}
+{% if status == "needs_work_dir" %}
+<form method="post" action="/my-prs/session">
+  <input type="hidden" name="repo" value="{{ repo }}" />
+  <input type="hidden" name="number" value="{{ number }}" />
+  <input type="hidden" name="action" value="register_work_dir" />
+  <label>{{ labels["my_prs.session.work_dir_hint"] }}
+    <input type="text" name="work_dir" />
+  </label>
+  <button type="submit">{{ labels["my_prs.session.work_dir"] }}</button>
+</form>
+{% endif %}
+{% if status == "needs_entry" or status == "entry_missing" %}
+{% for entry in installed %}
+<form method="post" action="/my-prs/session">
+  <input type="hidden" name="repo" value="{{ repo }}" />
+  <input type="hidden" name="number" value="{{ number }}" />
+  <input type="hidden" name="action" value="open" />
+  <input type="hidden" name="entry" value="{{ entry }}" />
+  <button type="submit">{{ entry }}</button>
+</form>
+{% endfor %}
+{% endif %}
+{% if status == "needs_switch_confirm" %}
+<form method="post" action="/my-prs/session">
+  <input type="hidden" name="repo" value="{{ repo }}" />
+  <input type="hidden" name="number" value="{{ number }}" />
+  <input type="hidden" name="action" value="open" />
+  {% if entry %}<input type="hidden" name="entry" value="{{ entry }}" />{% endif %}
+  <button type="submit" name="decision" value="keep">{{ labels["my_prs.session.keep"] }}</button>
+  <button type="submit" name="decision" value="switch">{{ labels["my_prs.session.switch"] }}</button>
+  <button type="submit" name="decision" value="cancel">{{ labels["my_prs.session.cancel"] }}</button>
+</form>
+{% endif %}
+{% if status == "needs_close_old" %}
+<form method="post" action="/my-prs/session">
+  <input type="hidden" name="repo" value="{{ repo }}" />
+  <input type="hidden" name="number" value="{{ number }}" />
+  <input type="hidden" name="action" value="open" />
+  <input type="hidden" name="close_old" value="1" />
+  {% if entry %}<input type="hidden" name="entry" value="{{ entry }}" />{% endif %}
+  {% if decision %}<input type="hidden" name="decision" value="{{ decision }}" />{% endif %}
+  <button type="submit">{{ labels["my_prs.session.close_old"] }}</button>
+</form>
+{% endif %}
+{% if handoff_text %}
+<p>{{ labels["my_prs.session.copy_handoff"] }}</p>
+<pre>{{ handoff_text }}</pre>
+{% endif %}
+<p><a href="/my-prs/">{{ labels["my_prs.session.back"] }}</a></p>
+{% endblock %}

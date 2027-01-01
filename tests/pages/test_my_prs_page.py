@@ -1,7 +1,10 @@
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from dev_workbench.app import assemble
 from dev_workbench.domain.shared.enums import ItemKind, Turn
@@ -21,6 +24,9 @@ def test_my_prs_page_renders_fake_data(tmp_path: Path) -> None:
     assert "我的 PR" in page.text
     assert "假数据 PR" in page.text
     assert "同步中" in page.text
+    assert "打开会话" in page.text
+    assert "创建新会话" not in page.text
+    assert "查看历史会话" not in page.text
     filtered = client.get("/my-prs/?scope=needs_me")
     assert filtered.status_code == 200
     assert "当前没有符合条件的 PR。" in filtered.text
@@ -54,6 +60,70 @@ def test_view_rejects_non_https_links() -> None:
         (_card(url="https://example.com/1"),), MyPrQuery(), datetime(2026, 12, 31, tzinfo=UTC)
     )
     assert safe.rows[0].url == "https://example.com/1"
+
+
+def _login(client: TestClient, assembled_app: FastAPI) -> None:
+    code = assembled_app.state.issue_login_code()
+    login = client.get(f"/login?code={code}", follow_redirects=False)
+    assert login.status_code == 303
+
+
+def _csrf(client: TestClient) -> str:
+    page = client.get("/my-prs/")
+    matched = re.search(r'name="csrf-token" content="([^"]+)"', page.text)
+    assert matched is not None
+    return matched.group(1)
+
+
+def _post_session(
+    client: TestClient, data: dict[str, str], *, origin: str | None = "http://127.0.0.1"
+) -> Response:
+    headers = {"x-csrf-token": _csrf(client)}
+    if origin is not None:
+        headers["origin"] = origin
+    response = client.post("/my-prs/session", data=data, headers=headers)
+    assert isinstance(response, Response)
+    return response
+
+
+def test_open_session_requires_origin_and_csrf(tmp_path: Path) -> None:
+    assembled = assemble(data_dir=tmp_path / "data", config_path=tmp_path / "missing.toml")
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app)
+    denied = client.post(
+        "/my-prs/session",
+        data={"repo": "octo/demo", "number": "1", "action": "open"},
+    )
+    assert denied.status_code == 403
+    opened = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "open"})
+    assert opened.status_code == 200
+    assert "已打开会话。" in opened.text
+
+
+def test_open_other_entry_continues_after_close_old(tmp_path: Path) -> None:
+    assembled = assemble(data_dir=tmp_path / "data", config_path=tmp_path / "missing.toml")
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app)
+    opened = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "open"})
+    assert "已打开会话。" in opened.text
+    blocked = _post_session(
+        client,
+        {"repo": "octo/demo", "number": "1", "action": "open", "entry": "cursor-editor"},
+    )
+    assert "旧会话仍在运行" in blocked.text
+    assert 'name="entry" value="cursor-editor"' in blocked.text
+    continued = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "open",
+            "entry": "cursor-editor",
+            "close_old": "1",
+        },
+    )
+    assert "已打开会话。" in continued.text
+    assert "旧会话仍在运行" not in continued.text
 
 
 def test_view_shows_remind_text() -> None:

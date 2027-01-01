@@ -403,6 +403,24 @@ def test_open_other_entry_asks_to_close_running_session(tmp_path: Path) -> None:
     assert opened.session.entry == "cursor-editor"
 
 
+def test_open_other_entry_continues_after_close_old(tmp_path: Path) -> None:
+    service, _agents, sessions = _service(
+        tmp_path, entries=(EDITOR, CLI), default_entry="cursor-cli"
+    )
+    first = service.open(VIEWER, REF)
+    assert first.session is not None
+    blocked = service.open(VIEWER, REF, entry="cursor-editor")
+    assert blocked.status is OpenStatus.NEEDS_CLOSE_OLD
+    opened = service.open(VIEWER, REF, entry="cursor-editor", close_old=True)
+    current = sessions.current("1", REF)
+    assert opened.status is OpenStatus.OPENED
+    assert opened.session is not None
+    assert opened.session.entry == "cursor-editor"
+    assert current is not None
+    assert current.session_id == opened.session.session_id
+    assert current.session_id != first.session.session_id
+
+
 def test_register_work_dir_then_open(tmp_path: Path) -> None:
     work = tmp_path / "picked"
     work.mkdir()
