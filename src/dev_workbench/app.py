@@ -108,7 +108,7 @@ def assemble(
     chosen: dict[str, Page] = {}
     for page in (
         MyPrsPage(my_prs, session, clock.now, item_sessions, handoff),
-        ReviewQueuePage(review, session, clock.now),
+        ReviewQueuePage(review, session, clock.now, item_sessions),
         *pages,
     ):
         chosen[page.path] = page
