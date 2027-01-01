@@ -18,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 
 from dev_workbench.domain.memory import MemoryAgentSessionRepository, MemoryWorkItemRepository
 from dev_workbench.domain.memory_agents import MemoryLocalAgent
+from dev_workbench.domain.memory_tracking import MemoryTrackingRepository
 from dev_workbench.domain.ports import AgentEntry
 from dev_workbench.domain.shared.enums import ItemKind, ItemState
 from dev_workbench.domain.shared.errors import NotFoundError
@@ -37,6 +38,7 @@ from dev_workbench.infra.session_key import SessionKeyStore
 from dev_workbench.pages.base import Page
 from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.my_prs import MyPrsPage
+from dev_workbench.pages.review_queue import ReviewQueuePage
 from dev_workbench.pages.security import LoginCodes, attach_guard, current_csrf
 from dev_workbench.pages.urls import https_url
 from dev_workbench.services.handoff import HandoffKind, LocalHandoffService
@@ -48,6 +50,7 @@ from dev_workbench.services.my_prs import (
     MyPrScope,
     MyPullRequestsService,
 )
+from dev_workbench.services.review import MemoryReviewService, ReviewService
 from dev_workbench.services.session import LocalSessionService, SessionService
 
 _JSON_FORMAT_VERSION = 1
@@ -72,6 +75,7 @@ class AssembledApp:
     app: FastAPI
     session: SessionService
     my_prs: MyPullRequestsService
+    review: ReviewService
     catalog: ConfiguredCatalog
     lock: InstanceLock
     data_dir: Path
@@ -99,15 +103,25 @@ def assemble(
     my_prs = LocalMyPullRequestsService(items, catalog, clock)
     handoff = LocalHandoffService(items, catalog, clock)
     item_sessions = _item_sessions(data_dir, config, catalog, items, clock)
-    mounted = (MyPrsPage(my_prs, session, clock.now, item_sessions, handoff), *pages)
+    review = MemoryReviewService(items, MemoryTrackingRepository(), catalog, clock)
+    chosen: dict[str, Page] = {}
+    for page in (
+        MyPrsPage(my_prs, session, clock.now, item_sessions, handoff),
+        ReviewQueuePage(review, session, clock.now),
+        *pages,
+    ):
+        chosen[page.path] = page
+    mounted = tuple(chosen.values())
     app = _build_web_app(data_dir, mounted)
     app.state.session_service = session
     app.state.my_prs = my_prs
+    app.state.review = review
     app.state.catalog = catalog
     return AssembledApp(
         app=app,
         session=session,
         my_prs=my_prs,
+        review=review,
         catalog=catalog,
         lock=InstanceLock(data_dir),
         data_dir=data_dir,

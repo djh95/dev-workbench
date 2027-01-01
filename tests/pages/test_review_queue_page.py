@@ -1,0 +1,162 @@
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from dev_workbench.app import assemble, create_app
+from dev_workbench.domain.memory import FrozenClock, MemoryWorkItemRepository
+from dev_workbench.domain.memory_tracking import MemoryTrackingRepository
+from dev_workbench.domain.repo_policy import RepoPolicy
+from dev_workbench.domain.shared import (
+    Account,
+    Activities,
+    ChangedFile,
+    Checks,
+    CheckState,
+    CommitSha,
+    Fetched,
+    Files,
+    ItemKind,
+    ItemPatch,
+    ItemRef,
+    ItemState,
+    Mergeable,
+    RepoRef,
+    Reviews,
+    Summary,
+)
+from dev_workbench.domain.shared.enums import Turn
+from dev_workbench.domain.viewer import Viewer
+from dev_workbench.pages.review_queue import ReviewQueuePage
+from dev_workbench.pages.review_queue.view_model import build_view
+from dev_workbench.services.my_prs import ItemCard
+from dev_workbench.services.review import MemoryReviewService, ReviewRow
+
+REPO = RepoRef(forge="github", owner="octo", name="demo")
+WHEN = datetime(2026, 12, 31, 8, 0, tzinfo=UTC)
+NOW = WHEN + timedelta(hours=1)
+HEAD = CommitSha("abcdef1")
+ME = Account(forge="github", id="1", login="me")
+OTHER = Account(forge="github", id="2", login="other")
+
+
+class _Catalog:
+    def repos(self) -> Sequence[RepoRef]:
+        return (REPO,)
+
+    def policy(self, repo: RepoRef) -> RepoPolicy:
+        return RepoPolicy(large_change_files=1)
+
+
+class _Session:
+    def current_viewer(self) -> Viewer:
+        return Viewer(owner_id="1", me=ME, watched_paths={REPO: ("src",)})
+
+
+def _login(client: TestClient, app_state: object) -> None:
+    code = app_state.issue_login_code()  # type: ignore[attr-defined]
+    login = client.get(f"/login?code={code}", follow_redirects=False)
+    assert login.status_code == 303
+
+
+def test_review_queue_page_renders_empty_assemble(tmp_path: Path) -> None:
+    assembled = assemble(data_dir=tmp_path / "data", config_path=tmp_path / "missing.toml")
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app.state)
+    page = client.get("/review-queue/")
+    assert page.status_code == 200
+    assert "待我检视" in page.text
+    assert "当前没有符合条件的 PR。" in page.text
+    css = client.get("/static/review-queue.css")
+    assert css.status_code == 200
+
+
+def _patch(*, files: int = 1, url: str = "https://example.com/1") -> ItemPatch:
+    return ItemPatch(
+        ref=ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),
+        summary=Fetched(
+            Summary(
+                title="review me",
+                body="body",
+                url=url,
+                author=OTHER,
+                state=ItemState.OPEN,
+                created_at=WHEN,
+                updated_at=WHEN,
+                head_sha=HEAD,
+                head_committed_at=WHEN,
+            ),
+            WHEN,
+            HEAD,
+        ),
+        files=Fetched(
+            Files(
+                files=tuple(
+                    ChangedFile(path=f"src/f{index}.py", additions=1, deletions=0)
+                    for index in range(files)
+                )
+            ),
+            WHEN,
+            HEAD,
+        ),
+        checks=Fetched(Checks(state=CheckState.FAILED, mergeable=Mergeable.CLEAN), WHEN, HEAD),
+        reviews=Fetched(Reviews(reviews=()), WHEN),
+        activities=Fetched(Activities(items=()), WHEN),
+    )
+
+
+def _client(tmp_path: Path, patch: ItemPatch) -> TestClient:
+    items = MemoryWorkItemRepository()
+    items.apply((patch,))
+    tracking = MemoryTrackingRepository()
+    service = MemoryReviewService(items, tracking, _Catalog(), FrozenClock(NOW))
+    page = ReviewQueuePage(service, _Session(), FrozenClock(NOW).now)
+    app = create_app(tmp_path / "data", pages=[page])
+    client = TestClient(app, base_url="http://127.0.0.1")
+    _login(client, app.state)
+    return client
+
+
+def test_page_lists_row_and_folds_large_change(tmp_path: Path) -> None:
+    client = _client(tmp_path, _patch(files=2))
+    page = client.get("/review-queue/")
+    assert page.status_code == 200
+    assert "review me" in page.text
+    assert "未检视" in page.text
+    assert "src/f0.py" in page.text
+    assert "失败" in page.text
+    assert "大改动" in page.text
+    assert "<details>" in page.text
+    assert 'method="post"' not in page.text
+
+
+def test_page_can_switch_to_all_scope(tmp_path: Path) -> None:
+    client = _client(tmp_path, _patch())
+    mine = client.get("/review-queue/")
+    assert "review me" in mine.text
+    all_scope = client.get("/review-queue/?scope=all")
+    assert all_scope.status_code == 200
+    assert "review me" in all_scope.text
+    assert "全部" in all_scope.text
+
+
+def test_view_rejects_non_https_links() -> None:
+    card = ItemCard(
+        ref=ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),
+        title="t",
+        url="http://example.com/1",
+        status="unreviewed",
+        turn=Turn.ME,
+        reasons=(),
+        since=WHEN,
+        updated_at=WHEN,
+    )
+    row = ReviewRow(
+        card=card,
+        matched_files=(),
+        files_complete=True,
+        checks=None,
+    )
+    view = build_view((row,), only_mine=True, include_drafts=False, now=NOW)
+    assert view.rows[0].url is None
