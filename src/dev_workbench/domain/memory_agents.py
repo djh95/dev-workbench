@@ -61,6 +61,12 @@ class MemoryLocalAgent:
             raise InvalidInputError("session is not running")
         self.focused.append((entry, session_id, work_dir))
 
+    def session_record_path(self, entry: str, session_id: str, work_dir: str) -> str:
+        require_session_text(entry, "entry")
+        require_session_text(session_id, "session_id")
+        require_session_text(work_dir, "work_dir")
+        return f"{work_dir}/.memory-sessions/{entry}/{session_id}"
+
     def stop(self, entry: str, session_id: str) -> None:
         self._live.discard((entry, session_id))
 
