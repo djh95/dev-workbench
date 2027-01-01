@@ -37,12 +37,19 @@ class MyPrsView:
     actions: tuple[tuple[str, str, bool], ...]
     columns: tuple[str, ...]
     open_label: str
+    menu_label: str
+    create_new_label: str
+    create_new_other_label: str
+    continue_label: str
+    history_label: str
+    installed: tuple[str, ...]
 
 
 def build_view(
     cards: Sequence[ItemCard],
     query: MyPrQuery,
     now: datetime,
+    installed: Sequence[str] = (),
 ) -> MyPrsView:
     rows = tuple(_row(card, now) for card in cards)
     return MyPrsView(
@@ -70,6 +77,12 @@ def build_view(
             text(MY_PRS_COPY, "my_prs.column.session"),
         ),
         open_label=text(MY_PRS_COPY, "my_prs.session.open"),
+        menu_label=text(MY_PRS_COPY, "my_prs.session.menu"),
+        create_new_label=text(MY_PRS_COPY, "my_prs.session.create_new"),
+        create_new_other_label=text(MY_PRS_COPY, "my_prs.session.create_new_other"),
+        continue_label=text(MY_PRS_COPY, "my_prs.session.continue_with"),
+        history_label=text(MY_PRS_COPY, "my_prs.session.history"),
+        installed=tuple(installed),
     )
 
 
