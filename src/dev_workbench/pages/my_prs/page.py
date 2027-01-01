@@ -87,7 +87,13 @@ class MyPrsPage(Page):
         query = _query_from_request(request)
         viewer = self._session.current_viewer()
         cards = self._service.list(viewer, query)
-        view = build_view(cards, query, self._now(), self._item_sessions.installed_entries())
+        others = {
+            (f"{card.ref.repo.owner}/{card.ref.repo.name}", card.ref.number): tuple(
+                self._item_sessions.other_entries(viewer, card.ref)
+            )
+            for card in cards
+        }
+        view = build_view(cards, query, self._now(), others)
         html = _TEMPLATES.get_template("list.html").render(
             {
                 "request": request,
@@ -113,10 +119,23 @@ class MyPrsPage(Page):
             work_dir = form.get("work_dir", "")
             path = Path(work_dir)
             if not path.is_absolute() or not path.is_dir():
-                return self._result_html(request, repo, number, action, None, invalid=True)
+                retry = form.get("retry_action") or "open"
+                return self._result_html(
+                    request,
+                    repo,
+                    number,
+                    retry,
+                    OpenResult(OpenStatus.NEEDS_WORK_DIR),
+                    form=form,
+                )
             self._item_sessions.register_work_dir(ref, work_dir)
-            opened = self._item_sessions.open(viewer, ref)
-            return self._result_html(request, repo, number, "open", opened)
+            retry = form.get("retry_action") or "open"
+            retry_form = dict(form)
+            retry_form["action"] = retry
+            result = self._run_action(viewer, ref, retry, retry_form)
+            if result is None:
+                return self._result_html(request, repo, number, retry, None, invalid=True)
+            return self._result_html(request, repo, number, retry, result, form=retry_form)
         result = self._run_action(viewer, ref, action, form)
         if result is None:
             return self._result_html(request, repo, number, action, None, invalid=True)
@@ -183,6 +202,7 @@ class MyPrsPage(Page):
                 "entry": "" if form is None else form.get("entry", ""),
                 "session_id": "" if form is None else form.get("session_id", ""),
                 "decision": "" if form is None else form.get("decision", ""),
+                "close_old": "" if form is None else form.get("close_old", ""),
                 "message": message,
                 "status": "" if status is None else status.value,
                 "installed": () if result is None else result.installed,

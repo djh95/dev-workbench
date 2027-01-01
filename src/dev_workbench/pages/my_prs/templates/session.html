@@ -13,6 +13,11 @@
   <input type="hidden" name="repo" value="{{ repo }}" />
   <input type="hidden" name="number" value="{{ number }}" />
   <input type="hidden" name="action" value="register_work_dir" />
+  <input type="hidden" name="retry_action" value="{{ action }}" />
+  {% if entry %}<input type="hidden" name="entry" value="{{ entry }}" />{% endif %}
+  {% if session_id %}<input type="hidden" name="session_id" value="{{ session_id }}" />{% endif %}
+  {% if decision %}<input type="hidden" name="decision" value="{{ decision }}" />{% endif %}
+  {% if close_old %}<input type="hidden" name="close_old" value="{{ close_old }}" />{% endif %}
   <label>{{ labels["my_prs.session.work_dir_hint"] }}
     <input type="text" name="work_dir" />
   </label>

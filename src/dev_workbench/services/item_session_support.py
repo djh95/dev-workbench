@@ -48,6 +48,12 @@ def choose(
     return installed[0] if len(installed) == 1 else None
 
 
+def others(installed: tuple[str, ...], current_entry: str | None) -> tuple[str, ...]:
+    if current_entry is None or current_entry == "":
+        return installed
+    return tuple(entry for entry in installed if entry != current_entry)
+
+
 def preferred(repo_entry: str, default_entry: str, installed: tuple[str, ...]) -> str:
     for candidate in (repo_entry, default_entry):
         if candidate:

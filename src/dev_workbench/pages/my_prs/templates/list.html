@@ -51,14 +51,14 @@
             <input type="hidden" name="action" value="create_new" />
             <button type="submit">{{ view.create_new_label }}</button>
           </form>
-          {% if view.installed %}
+          {% if row.other_entries %}
           <form method="post" action="/my-prs/session">
             <input type="hidden" name="repo" value="{{ row.repo }}" />
             <input type="hidden" name="number" value="{{ row.number }}" />
             <input type="hidden" name="action" value="create_new_other" />
             <label>{{ view.create_new_other_label }}
               <select name="entry">
-                {% for entry in view.installed %}
+                {% for entry in row.other_entries %}
                 <option value="{{ entry }}">{{ entry }}</option>
                 {% endfor %}
               </select>
@@ -71,7 +71,7 @@
             <input type="hidden" name="action" value="continue_with" />
             <label>{{ view.continue_label }}
               <select name="entry">
-                {% for entry in view.installed %}
+                {% for entry in row.other_entries %}
                 <option value="{{ entry }}">{{ entry }}</option>
                 {% endfor %}
               </select>

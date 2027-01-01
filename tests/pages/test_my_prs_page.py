@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
 from httpx import Response
 
@@ -27,7 +28,9 @@ def test_my_prs_page_renders_fake_data(tmp_path: Path) -> None:
     assert "打开会话" in page.text
     assert "创建新会话" in page.text
     assert "查看历史会话" in page.text
-    assert "cursor-cli" in page.text
+    assert "用其他工具创建新会话" in page.text
+    assert "cursor-editor" in page.text
+    assert 'value="cursor-cli"' not in page.text
     filtered = client.get("/my-prs/?scope=needs_me")
     assert filtered.status_code == 200
     assert "当前没有符合条件的 PR。" in filtered.text
@@ -245,6 +248,113 @@ def test_restore_history_keeps_session_after_close_old(tmp_path: Path) -> None:
     history = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "history"})
     assert "mem-1 当前" in history.text
     assert "mem-2 当前" not in history.text
+
+
+def test_other_tool_menu_hides_current_entry(tmp_path: Path) -> None:
+    assembled = assemble(data_dir=tmp_path / "data", config_path=tmp_path / "missing.toml")
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app)
+    _open_cli(client)
+    page = client.get("/my-prs/")
+    assert "cursor-editor" in page.text
+    assert 'value="cursor-cli"' not in page.text
+    _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "continue_with",
+            "entry": "cursor-editor",
+            "close_old": "1",
+        },
+    )
+    switched = client.get("/my-prs/")
+    assert "cursor-cli" in switched.text
+    assert 'value="cursor-editor"' not in switched.text
+
+
+def test_other_tool_menu_hidden_without_another_entry() -> None:
+    view = build_view(
+        (_card(url="https://example.com/1"),),
+        MyPrQuery(),
+        datetime(2026, 12, 31, tzinfo=UTC),
+        {("octo/demo", 1): ()},
+    )
+    assert view.rows[0].other_entries == ()
+    shown = build_view(
+        (_card(url="https://example.com/1"),),
+        MyPrQuery(),
+        datetime(2026, 12, 31, tzinfo=UTC),
+        {("octo/demo", 1): ("cursor-editor",)},
+    )
+    assert shown.rows[0].other_entries == ("cursor-editor",)
+    pages = Path(__file__).parents[2] / "src/dev_workbench/pages"
+    templates = Jinja2Templates(
+        directory=[str(pages / "my_prs" / "templates"), str(pages / "components" / "templates")]
+    )
+    hidden_html = templates.get_template("list.html").render(
+        {
+            "view": view,
+            "query": MyPrQuery(),
+            "request": None,
+            "title": "",
+            "brand": "",
+            "csrf_token": "",
+        }
+    )
+    shown_html = templates.get_template("list.html").render(
+        {
+            "view": shown,
+            "query": MyPrQuery(),
+            "request": None,
+            "title": "",
+            "brand": "",
+            "csrf_token": "",
+        }
+    )
+    assert "用其他工具创建新会话" not in hidden_html
+    assert "用其他工具继续" not in hidden_html
+    assert "用其他工具创建新会话" in shown_html
+    assert "cursor-editor" in shown_html
+
+
+def test_create_new_retries_after_registering_work_dir(tmp_path: Path) -> None:
+    missing = tmp_path / "missing-work"
+    config = tmp_path / "config.toml"
+    config.write_text(
+        "\n".join(
+            (
+                "[[repositories]]",
+                'full_name = "octo/demo"',
+                f'local_dir = "{missing}"',
+                "allow_external_model = true",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    assembled = assemble(data_dir=tmp_path / "data", config_path=config)
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app)
+    blocked = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "create_new"})
+    assert "请先登记本机工作目录。" in blocked.text
+    assert 'name="retry_action" value="create_new"' in blocked.text
+    work = tmp_path / "picked"
+    work.mkdir()
+    created = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "register_work_dir",
+            "retry_action": "create_new",
+            "work_dir": str(work),
+        },
+    )
+    assert "已打开会话。" in created.text
+    history = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "history"})
+    assert "mem-1" in history.text
+    assert "当前" in history.text
 
 
 def test_view_shows_remind_text() -> None:
