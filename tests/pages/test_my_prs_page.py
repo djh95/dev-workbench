@@ -326,7 +326,7 @@ def test_create_new_retries_after_registering_work_dir(tmp_path: Path) -> None:
             (
                 "[[repositories]]",
                 'full_name = "octo/demo"',
-                f'local_dir = "{missing}"',
+                f'local_dir = "{missing.as_posix()}"',
                 "allow_external_model = true",
                 "",
             )
