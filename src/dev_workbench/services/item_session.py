@@ -17,7 +17,8 @@ from dev_workbench.domain.ports import (
 )
 from dev_workbench.domain.shared.enums import ItemKind
 from dev_workbench.domain.shared.errors import InvalidInputError, NotFoundError
-from dev_workbench.domain.shared.values import ItemRef, RepoRef
+from dev_workbench.domain.shared.values import ItemRef as ItemRef
+from dev_workbench.domain.shared.values import RepoRef
 from dev_workbench.domain.viewer import Viewer
 from dev_workbench.services.item_session_support import (
     choose,

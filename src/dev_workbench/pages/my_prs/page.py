@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 
@@ -12,15 +12,18 @@ from fastapi.templating import Jinja2Templates
 
 from dev_workbench.pages.base import Page
 from dev_workbench.pages.copy import LAYOUT_COPY, text
+from dev_workbench.pages.my_prs.copy import MY_PRS_COPY
 from dev_workbench.pages.my_prs.view_model import build_view
 from dev_workbench.pages.security import current_csrf
+from dev_workbench.services.handoff import HandoffKind, HandoffService
+from dev_workbench.services.item_session import ItemRef, ItemSessionService, OpenResult, OpenStatus
 from dev_workbench.services.my_prs import (
     MyPrActionFilter,
     MyPrQuery,
     MyPrScope,
     MyPullRequestsService,
 )
-from dev_workbench.services.session import SessionService
+from dev_workbench.services.session import SessionService, Viewer
 
 _TEMPLATES = Jinja2Templates(
     directory=[
@@ -30,6 +33,20 @@ _TEMPLATES = Jinja2Templates(
 )
 _SCOPES = {scope.value: scope for scope in MyPrScope}
 _ACTIONS = {action.value: action for action in MyPrActionFilter}
+_STATUS_KEYS = {
+    OpenStatus.OPENED: "my_prs.session.opened",
+    OpenStatus.RESTORED: "my_prs.session.restored",
+    OpenStatus.ALREADY_RUNNING: "my_prs.session.already_running",
+    OpenStatus.NEEDS_ENTRY: "my_prs.session.needs_entry",
+    OpenStatus.NEEDS_WORK_DIR: "my_prs.session.needs_work_dir",
+    OpenStatus.ENTRY_MISSING: "my_prs.session.entry_missing",
+    OpenStatus.RESTORE_FAILED: "my_prs.session.restore_failed",
+    OpenStatus.EXTERNAL_MODEL_DENIED: "my_prs.session.external_model_denied",
+    OpenStatus.NEEDS_SWITCH_CONFIRM: "my_prs.session.needs_switch_confirm",
+    OpenStatus.NEEDS_CLOSE_OLD: "my_prs.session.needs_close_old",
+    OpenStatus.CANCELLED: "my_prs.session.cancelled",
+    OpenStatus.HISTORY: "my_prs.session.history_title",
+}
 
 
 class MyPrsPage(Page):
@@ -43,33 +60,132 @@ class MyPrsPage(Page):
         service: MyPullRequestsService,
         session: SessionService,
         now: Callable[[], datetime],
+        item_sessions: ItemSessionService,
+        handoff: HandoffService,
     ) -> None:
         self._service = service
         self._session = session
         self._now = now
+        self._item_sessions = item_sessions
+        self._handoff = handoff
 
     def router(self) -> APIRouter:
         router = APIRouter()
 
         @router.get("/", response_class=HTMLResponse)
         def listing(request: Request) -> HTMLResponse:
-            query = _query_from_request(request)
-            viewer = self._session.current_viewer()
-            cards = self._service.list(viewer, query)
-            view = build_view(cards, query, self._now())
-            html = _TEMPLATES.get_template("list.html").render(
-                {
-                    "request": request,
-                    "title": view.title,
-                    "brand": text(LAYOUT_COPY, "layout.brand"),
-                    "csrf_token": current_csrf(request),
-                    "view": view,
-                    "query": query,
-                }
-            )
-            return HTMLResponse(html)
+            return self._list_page(request)
+
+        @router.post("/session", response_class=HTMLResponse)
+        async def session_action(request: Request) -> HTMLResponse:
+            form = await request.form()
+            return self._session_page(request, {key: str(value) for key, value in form.items()})
 
         return router
+
+    def _list_page(self, request: Request) -> HTMLResponse:
+        query = _query_from_request(request)
+        viewer = self._session.current_viewer()
+        cards = self._service.list(viewer, query)
+        view = build_view(cards, query, self._now(), self._item_sessions.installed_entries())
+        html = _TEMPLATES.get_template("list.html").render(
+            {
+                "request": request,
+                "title": view.title,
+                "brand": text(LAYOUT_COPY, "layout.brand"),
+                "csrf_token": current_csrf(request),
+                "view": view,
+                "query": query,
+            }
+        )
+        return HTMLResponse(html)
+
+    def _session_page(self, request: Request, form: Mapping[str, str]) -> HTMLResponse:
+        repo = form.get("repo", "")
+        number_text = form.get("number", "")
+        action = form.get("action", "")
+        if "/" not in repo or not number_text.isdigit():
+            return self._result_html(request, repo, 0, action, None, invalid=True)
+        number = int(number_text)
+        viewer = self._session.current_viewer()
+        ref = self._item_sessions.pull_request_ref(repo, number)
+        if action == "register_work_dir":
+            work_dir = form.get("work_dir", "")
+            path = Path(work_dir)
+            if not path.is_absolute() or not path.is_dir():
+                return self._result_html(request, repo, number, action, None, invalid=True)
+            self._item_sessions.register_work_dir(ref, work_dir)
+            opened = self._item_sessions.open(viewer, ref)
+            return self._result_html(request, repo, number, "open", opened)
+        result = self._run_action(viewer, ref, action, form)
+        if result is None:
+            return self._result_html(request, repo, number, action, None, invalid=True)
+        handoff_text = ""
+        if result.status is OpenStatus.RESTORE_FAILED:
+            handoff_text = self._handoff.render(viewer, ref, HandoffKind.PUSH_MY_PR)
+        return self._result_html(request, repo, number, action, result, handoff_text=handoff_text)
+
+    def _run_action(
+        self, viewer: Viewer, ref: ItemRef, action: str, form: Mapping[str, str]
+    ) -> OpenResult | None:
+        entry = form.get("entry") or None
+        close_old = form.get("close_old") == "1"
+        if action == "open":
+            return self._item_sessions.open(viewer, ref, entry, form.get("decision") or None)
+        if action == "create_new":
+            return self._item_sessions.create_new(viewer, ref, entry, close_old=close_old)
+        if action == "create_new_other":
+            return self._item_sessions.create_new(viewer, ref, entry, close_old=close_old)
+        if action == "continue_with":
+            if entry is None:
+                return self._item_sessions.open(viewer, ref)
+            return self._item_sessions.continue_with(viewer, ref, entry, close_old=close_old)
+        if action == "history":
+            return self._item_sessions.history(viewer, ref)
+        if action == "restore_history":
+            session_id = form.get("session_id", "")
+            if entry is None or session_id == "":
+                return None
+            return self._item_sessions.restore_history(
+                viewer, ref, entry, session_id, close_old=close_old
+            )
+        return None
+
+    def _result_html(
+        self,
+        request: Request,
+        repo: str,
+        number: int,
+        action: str,
+        result: OpenResult | None,
+        *,
+        invalid: bool = False,
+        handoff_text: str = "",
+    ) -> HTMLResponse:
+        status = None if result is None else result.status
+        message = text(MY_PRS_COPY, "my_prs.session.invalid")
+        if not invalid and status is not None:
+            message = text(MY_PRS_COPY, _STATUS_KEYS[status])
+        html = _TEMPLATES.get_template("session.html").render(
+            {
+                "request": request,
+                "title": text(MY_PRS_COPY, "my_prs.title"),
+                "brand": text(LAYOUT_COPY, "layout.brand"),
+                "csrf_token": current_csrf(request),
+                "repo": repo,
+                "number": number,
+                "action": action,
+                "message": message,
+                "status": "" if status is None else status.value,
+                "installed": () if result is None else result.installed,
+                "history": () if result is None else result.history,
+                "previous_path": "" if result is None else result.previous_path,
+                "shared": False if result is None else result.shared_work_dir,
+                "handoff_text": handoff_text,
+                "labels": {key: text(MY_PRS_COPY, key) for key in MY_PRS_COPY if "session" in key},
+            }
+        )
+        return HTMLResponse(html)
 
 
 def _query_from_request(request: Request) -> MyPrQuery:

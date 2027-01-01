@@ -13,9 +13,12 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from dev_workbench.domain.memory import MemoryWorkItemRepository
+from dev_workbench.domain.memory import MemoryAgentSessionRepository, MemoryWorkItemRepository
+from dev_workbench.domain.memory_agents import MemoryLocalAgent
+from dev_workbench.domain.ports import AgentEntry
 from dev_workbench.domain.shared.enums import ItemKind, ItemState
 from dev_workbench.domain.shared.errors import NotFoundError
 from dev_workbench.domain.shared.parts import Fetched, ItemPatch, Summary
@@ -37,6 +40,7 @@ from dev_workbench.pages.my_prs import MyPrsPage
 from dev_workbench.pages.security import LoginCodes, attach_guard, current_csrf
 from dev_workbench.pages.urls import https_url
 from dev_workbench.services.handoff import HandoffKind, LocalHandoffService
+from dev_workbench.services.item_session import LocalItemSessionService, RepoSessionConfig
 from dev_workbench.services.my_prs import (
     LocalMyPullRequestsService,
     MyPrActionFilter,
@@ -57,6 +61,10 @@ LOGIN_CODE_DIR = "login-codes"
 _FAKE_ME = Account(forge="github", id="1", login="me")
 _FAKE_REPO = RepoRef(forge="github", owner="octo", name="demo")
 _FAKE_WHEN = datetime(2026, 12, 31, 6, 0, tzinfo=UTC)
+_FAKE_ENTRIES = (
+    AgentEntry(id="cursor-cli", can_restore=True, sends_to_external_model=True),
+    AgentEntry(id="cursor-editor", can_restore=False, sends_to_external_model=True),
+)
 
 
 @dataclass(frozen=True)
@@ -85,15 +93,13 @@ def assemble(
     config = load_local_config(config_path)
     catalog = ConfiguredCatalog(config)
     gateway, items = _fake_store(catalog)
-    session = LocalSessionService(
-        gateway,
-        catalog,
-        _watched_paths(config, catalog),
-        _keywords(config, catalog),
-    )
+    watched, words = _watched_paths(config, catalog), _keywords(config, catalog)
+    session = LocalSessionService(gateway, catalog, watched, words)
     clock = UtcClock()
     my_prs = LocalMyPullRequestsService(items, catalog, clock)
-    mounted = (MyPrsPage(my_prs, session, clock.now), *pages)
+    handoff = LocalHandoffService(items, catalog, clock)
+    item_sessions = _item_sessions(data_dir, config, catalog, items, clock)
+    mounted = (MyPrsPage(my_prs, session, clock.now, item_sessions, handoff), *pages)
     app = _build_web_app(data_dir, mounted)
     app.state.session_service = session
     app.state.my_prs = my_prs
@@ -140,6 +146,8 @@ def _build_web_app(storage: Path, pages: Sequence[Page]) -> FastAPI:
     code_dir = ensure_private_dir(storage / LOGIN_CODE_DIR)
     login_codes = LoginCodes(code_dir)
     app = FastAPI()
+    static = Path(__file__).parent / "pages" / "components" / "static"
+    app.mount("/static", StaticFiles(directory=str(static)), name="static")
     app.state.issue_login_code = login_codes.issue
     attach_guard(
         app,
@@ -163,6 +171,32 @@ def _build_web_app(storage: Path, pages: Sequence[Page]) -> FastAPI:
     for page in sorted(pages, key=lambda item: item.order):
         app.include_router(page.router(), prefix=page.path)
     return app
+
+
+def _item_sessions(
+    storage: Path,
+    config: LocalConfig,
+    catalog: ConfiguredCatalog,
+    items: MemoryWorkItemRepository,
+    clock: UtcClock,
+) -> LocalItemSessionService:
+    by_name = {f"{repo.owner}/{repo.name}": repo for repo in catalog.repos()}
+    repos = {
+        by_name[scope.full_name]: RepoSessionConfig(
+            scope.local_dir, scope.agent_entry, scope.allow_external_model
+        )
+        for scope in config.repositories
+        if scope.full_name in by_name
+    }
+    target = catalog.repos()[0] if catalog.repos() else _FAKE_REPO
+    current = repos.get(target, RepoSessionConfig())
+    if current.local_dir == "":
+        fake_dir = str(ensure_private_dir(storage / "work" / "fake"))
+        repos[target] = RepoSessionConfig(fake_dir, current.agent_entry, True)
+    agents = MemoryLocalAgent(entries=_FAKE_ENTRIES)
+    sessions = MemoryAgentSessionRepository()
+    entry = config.default_entry or "cursor-cli"
+    return LocalItemSessionService(items, sessions, agents, clock, repos, entry)
 
 
 def _fake_store(
@@ -234,16 +268,10 @@ def query_my_prs_json(
 ) -> str:
     """只读打开本地库，经 MyPullRequestsService 输出 JSON。不执行同步。"""
     assembled = _assemble_readonly(
-        data_dir=data_dir,
-        config_path=config_path,
-        database_path=database_path,
-        viewer=viewer,
+        data_dir=data_dir, config_path=config_path, database_path=database_path, viewer=viewer
     )
     try:
-        query = MyPrQuery(
-            scope=_scope(scope),
-            action=_action(action),
-        )
+        query = MyPrQuery(scope=_scope(scope), action=_action(action))
         cards = assembled.my_prs.list(assembled.viewer, query)
         payload = {
             "format_version": _JSON_FORMAT_VERSION,
@@ -281,10 +309,7 @@ def render_push_handoff(
 ) -> str:
     """只读打开本地库，生成推进我的 PR 交接文本。"""
     assembled = _assemble_readonly(
-        data_dir=data_dir,
-        config_path=config_path,
-        database_path=database_path,
-        viewer=viewer,
+        data_dir=data_dir, config_path=config_path, database_path=database_path, viewer=viewer
     )
     try:
         owner, name = repo.split("/", 1)
