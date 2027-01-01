@@ -42,3 +42,10 @@ def test_running_session_is_focused() -> None:
     assert agent.is_running("cursor-cli", session_id) is True
     agent.focus("cursor-cli", session_id, "/work/demo")
     assert agent.focused == [("cursor-cli", session_id, "/work/demo")]
+
+
+def test_session_record_path_stays_on_local_disk() -> None:
+    agent = MemoryLocalAgent(entries=(CLI,))
+    session_id = agent.create("cursor-cli", "/work/demo", "octo/demo#1", "prompt")
+    path = agent.session_record_path("cursor-cli", session_id, "/work/demo")
+    assert path == f"/work/demo/.memory-sessions/cursor-cli/{session_id}"

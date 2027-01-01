@@ -314,6 +314,10 @@ class LocalAgent(Protocol):
         """回到已在运行的会话窗口，不另开第二个写入方。"""
         ...
 
+    def session_record_path(self, entry: str, session_id: str, work_dir: str) -> str:
+        """返回该会话本机记录路径，供新工具读取。找不到时仍给出可定位的本机路径。"""
+        ...
+
 
 class UsageLog(Protocol):
     """本机指标记录。surface 为页面或分组标识（如 "my_prs"、"inbox:watch"）。"""

@@ -129,3 +129,12 @@ def test_running_editor_focus_reuses_window(tmp_path: Path) -> None:
     session_id = agent.create("cursor-editor", str(work), "octo/demo#1", "hello")
     agent.focus("cursor-editor", session_id, str(work))
     assert launched[-1].args == ("/bin/cursor", "--reuse-window", "--", str(work))
+
+
+def test_cli_session_record_path_uses_local_chat_dir(tmp_path: Path) -> None:
+    work = tmp_path / "repo"
+    work.mkdir()
+    agent, _ = _agent(tmp_path, editor=False, cli=True)
+    chat = tmp_path / "chats" / "hash" / "chat-1"
+    chat.mkdir(parents=True)
+    assert agent.session_record_path("cursor-cli", "chat-1", str(work)) == str(chat)
