@@ -9,12 +9,14 @@ from typing import Protocol
 
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.repo_policy import RepoPolicy, RepositoryCatalog
+from dev_workbench.domain.shared.enums import ActivityKind, ItemState
 from dev_workbench.domain.shared.parts import Files
 from dev_workbench.domain.shared.values import Account, ItemRef, Reason, RepoRef, freeze_map
 from dev_workbench.domain.viewer import Viewer
 from dev_workbench.domain.work_item import WorkItem
 
 _CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]")
+_PARTICIPATION_ACTIVITIES = frozenset({ActivityKind.COMMENT, ActivityKind.REVIEW})
 _PUBLIC_FILES = frozenset(
     {
         "package.json",
@@ -41,9 +43,11 @@ class RelevanceContext:
     my_open_files: Mapping[RepoRef, frozenset[str]]
     followed: frozenset[ItemRef]
     catalog: RepositoryCatalog
+    my_open_pr_files: Mapping[ItemRef, frozenset[str]] = freeze_map({})
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "my_open_files", freeze_map(self.my_open_files))
+        object.__setattr__(self, "my_open_pr_files", freeze_map(self.my_open_pr_files))
 
 
 class RelevanceSignal(Protocol):
@@ -73,7 +77,8 @@ class ParticipatedSignal:
         if viewer.owns(item.summary.author):
             return Reason("participated")
         if item.activities is not None and any(
-            viewer.owns(activity.actor) for activity in item.activities.items
+            activity.kind in _PARTICIPATION_ACTIVITIES and viewer.owns(activity.actor)
+            for activity in item.activities.items
         ):
             return Reason("participated")
         if isinstance(item, PullRequest) and item.reviews is not None:
@@ -147,12 +152,11 @@ class SameFileSignal:
     """与我的开放 PR 改了同一文件。"""
 
     def match(self, item: WorkItem, viewer: Viewer, ctx: RelevanceContext) -> Reason | None:
-        del viewer
         policy = ctx.catalog.policy(item.ref.repo)
         files = _files(item)
         if files is None:
             return None
-        mine = ctx.my_open_files.get(item.ref.repo, frozenset())
+        mine = _other_open_files(item, viewer, ctx, files)
         shared = {
             changed.path
             for changed in files.files
@@ -188,6 +192,30 @@ class FollowedSignal:
 
 def _files(item: WorkItem) -> Files | None:
     return item.files if isinstance(item, PullRequest) else None
+
+
+def _is_my_open_pr(item: WorkItem, viewer: Viewer, ctx: RelevanceContext) -> bool:
+    return (
+        isinstance(item, PullRequest)
+        and item.summary.state is ItemState.OPEN
+        and (item.ref in ctx.my_items or viewer.owns(item.summary.author))
+    )
+
+
+def _other_open_files(
+    item: WorkItem, viewer: Viewer, ctx: RelevanceContext, files: Files
+) -> frozenset[str]:
+    repo_files = ctx.my_open_files.get(item.ref.repo, frozenset())
+    if not _is_my_open_pr(item, viewer, ctx):
+        return repo_files
+    if ctx.my_open_pr_files:
+        others: set[str] = set()
+        for ref, paths in ctx.my_open_pr_files.items():
+            if ref != item.ref and ref.repo == item.ref.repo:
+                others.update(paths)
+        return frozenset(others)
+    # 只有仓库汇总时，去掉当前条目自己的文件，避免和自己命中同文件。
+    return repo_files - {changed.path for changed in files.files}
 
 
 def _human_mentions(author: Account | None, body: str, viewer: Viewer, policy: RepoPolicy) -> bool:

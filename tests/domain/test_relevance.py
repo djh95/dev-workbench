@@ -179,6 +179,36 @@ def test_default_signals_cover_seven_kinds() -> None:
             ),
             "participated",
         ),
+        (
+            _pr(
+                activities=Activities(
+                    items=(
+                        Activity(
+                            id="a1",
+                            kind=ActivityKind.PUSH,
+                            actor=ME,
+                            at=WHEN,
+                        ),
+                    )
+                )
+            ),
+            None,
+        ),
+        (
+            _pr(
+                activities=Activities(
+                    items=(
+                        Activity(
+                            id="a2",
+                            kind=ActivityKind.STATE_CHANGED,
+                            actor=ME,
+                            at=WHEN,
+                        ),
+                    )
+                )
+            ),
+            None,
+        ),
         (_pr(), None),
     ],
 )
@@ -313,6 +343,37 @@ def test_same_file_signal_excludes_public_files(
     ctx = _ctx(my_open_files={REPO: mine}, catalog=catalog)
     reason = SameFileSignal().match(item, VIEWER, ctx)
     assert (None if reason is None else reason.code) == expected
+
+
+def test_same_file_signal_ignores_my_own_open_pr() -> None:
+    item = _pr(
+        ref=MY_PR,
+        author=ME,
+        files=Files(files=(ChangedFile(path="src/app.py", additions=1, deletions=0),)),
+    )
+    ctx = _ctx(my_open_files={REPO: frozenset({"src/app.py"})})
+    assert SameFileSignal().match(item, VIEWER, ctx) is None
+
+
+def test_same_file_signal_matches_another_of_my_open_prs() -> None:
+    other_mine = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=8)
+    item = _pr(
+        ref=MY_PR,
+        author=ME,
+        files=Files(files=(ChangedFile(path="src/app.py", additions=1, deletions=0),)),
+    )
+    ctx = RelevanceContext(
+        my_items=frozenset({MY_PR, other_mine}),
+        my_open_files={REPO: frozenset({"src/app.py"})},
+        followed=frozenset(),
+        catalog=_Catalog(),
+        my_open_pr_files={
+            MY_PR: frozenset({"src/app.py"}),
+            other_mine: frozenset({"src/app.py"}),
+        },
+    )
+    reason = SameFileSignal().match(item, VIEWER, ctx)
+    assert reason is not None and reason.code == "same_file"
 
 
 @pytest.mark.parametrize(
