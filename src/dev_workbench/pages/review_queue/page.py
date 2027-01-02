@@ -13,8 +13,11 @@ from fastapi.templating import Jinja2Templates
 
 from dev_workbench.pages.base import Page
 from dev_workbench.pages.copy import LAYOUT_COPY, text
+from dev_workbench.pages.review_queue.session_actions import session_page
 from dev_workbench.pages.review_queue.view_model import build_view
 from dev_workbench.pages.security import current_csrf
+from dev_workbench.services.handoff import HandoffService
+from dev_workbench.services.item_session import ItemSessionService
 from dev_workbench.services.review import ReviewService
 from dev_workbench.services.session import SessionService
 
@@ -37,10 +40,14 @@ class ReviewQueuePage(Page):
         service: ReviewService,
         session: SessionService,
         now: Callable[[], datetime],
+        item_sessions: ItemSessionService,
+        handoff: HandoffService,
     ) -> None:
         self._service = service
         self._session = session
         self._now = now
+        self._item_sessions = item_sessions
+        self._handoff = handoff
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -51,8 +58,18 @@ class ReviewQueuePage(Page):
             include_drafts = request.query_params.get("drafts") == "1"
             viewer = self._session.current_viewer()
             rows = self._service.queue(viewer, only_mine=only_mine, include_drafts=include_drafts)
+            others = {
+                (f"{row.card.ref.repo.owner}/{row.card.ref.repo.name}", row.card.ref.number): tuple(
+                    self._item_sessions.other_entries(viewer, row.card.ref)
+                )
+                for row in rows
+            }
             view = build_view(
-                rows, only_mine=only_mine, include_drafts=include_drafts, now=self._now()
+                rows,
+                only_mine=only_mine,
+                include_drafts=include_drafts,
+                now=self._now(),
+                other_entries=others,
             )
             html = _TEMPLATES.get_template("list.html").render(
                 {
@@ -64,6 +81,17 @@ class ReviewQueuePage(Page):
                 }
             )
             return HTMLResponse(html)
+
+        @router.post("/session", response_class=HTMLResponse)
+        async def session_action(request: Request) -> HTMLResponse:
+            form = await request.form()
+            return session_page(
+                request,
+                self._item_sessions,
+                self._handoff,
+                self._session.current_viewer(),
+                {key: str(value) for key, value in form.items()},
+            )
 
         @router.post("/mark")
         def mark(

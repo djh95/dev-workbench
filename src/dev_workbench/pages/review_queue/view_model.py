@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -32,6 +32,8 @@ class ReviewQueueItem:
     ignored: bool
     large_change: bool
     pinned: bool
+    repo: str
+    other_entries: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,12 @@ class ReviewQueueView:
     pin_name: str
     pin_number: str
     pin_forge: str
+    open_label: str
+    menu_label: str
+    create_new_label: str
+    create_new_other_label: str
+    continue_label: str
+    history_label: str
 
 
 def build_view(
@@ -66,8 +74,10 @@ def build_view(
     only_mine: bool,
     include_drafts: bool,
     now: datetime,
+    other_entries: Mapping[tuple[str, int], Sequence[str]] | None = None,
 ) -> ReviewQueueView:
-    items = tuple(_item(row, now) for row in rows)
+    chosen = {} if other_entries is None else other_entries
+    items = tuple(_item(row, now, chosen) for row in rows)
     scope = "mine" if only_mine else "all"
     drafts_flag = "0" if include_drafts else "1"
     return ReviewQueueView(
@@ -107,10 +117,18 @@ def build_view(
         pin_name=text(REVIEW_QUEUE_COPY, "review_queue.pin.name"),
         pin_number=text(REVIEW_QUEUE_COPY, "review_queue.pin.number"),
         pin_forge="github",
+        open_label=text(REVIEW_QUEUE_COPY, "review_queue.session.open"),
+        menu_label=text(REVIEW_QUEUE_COPY, "review_queue.session.menu"),
+        create_new_label=text(REVIEW_QUEUE_COPY, "review_queue.session.create_new"),
+        create_new_other_label=text(REVIEW_QUEUE_COPY, "review_queue.session.create_new_other"),
+        continue_label=text(REVIEW_QUEUE_COPY, "review_queue.session.continue_with"),
+        history_label=text(REVIEW_QUEUE_COPY, "review_queue.session.history"),
     )
 
 
-def _item(row: ReviewRow, now: datetime) -> ReviewQueueItem:
+def _item(
+    row: ReviewRow, now: datetime, other_entries: Mapping[tuple[str, int], Sequence[str]]
+) -> ReviewQueueItem:
     notes = []
     if row.syncing:
         notes.append(text(REVIEW_QUEUE_COPY, "review_queue.syncing"))
@@ -144,4 +162,8 @@ def _item(row: ReviewRow, now: datetime) -> ReviewQueueItem:
         ignored=row.card.status == "ignored",
         large_change=row.large_change,
         pinned=row.review_pinned,
+        repo=f"{ref.repo.owner}/{ref.repo.name}",
+        other_entries=tuple(
+            other_entries.get((f"{ref.repo.owner}/{ref.repo.name}", ref.number), ())
+        ),
     )

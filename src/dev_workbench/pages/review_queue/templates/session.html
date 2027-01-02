@@ -1,0 +1,79 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>{{ labels["review_queue.session.open"] }}</h1>
+<p>{{ message }}</p>
+{% if shared %}
+<p>{{ labels["review_queue.session.shared"] }}</p>
+{% endif %}
+{% if previous_path %}
+<p>{{ labels["review_queue.session.previous"] }} {{ previous_path }}</p>
+{% endif %}
+{% if status == "needs_work_dir" %}
+<form method="post" action="/review-queue/session">
+  <input type="hidden" name="repo" value="{{ repo }}" />
+  <input type="hidden" name="number" value="{{ number }}" />
+  <input type="hidden" name="action" value="register_work_dir" />
+  <input type="hidden" name="retry_action" value="{{ action }}" />
+  {% if entry %}<input type="hidden" name="entry" value="{{ entry }}" />{% endif %}
+  {% if session_id %}<input type="hidden" name="session_id" value="{{ session_id }}" />{% endif %}
+  {% if decision %}<input type="hidden" name="decision" value="{{ decision }}" />{% endif %}
+  {% if close_old %}<input type="hidden" name="close_old" value="{{ close_old }}" />{% endif %}
+  <label>{{ labels["review_queue.session.work_dir_hint"] }}
+    <input type="text" name="work_dir" />
+  </label>
+  <button type="submit">{{ labels["review_queue.session.work_dir"] }}</button>
+</form>
+{% endif %}
+{% if status == "needs_entry" or status == "entry_missing" %}
+{% for entry in installed %}
+<form method="post" action="/review-queue/session">
+  <input type="hidden" name="repo" value="{{ repo }}" />
+  <input type="hidden" name="number" value="{{ number }}" />
+  <input type="hidden" name="action" value="{{ action if action != 'history' else 'open' }}" />
+  <input type="hidden" name="entry" value="{{ entry }}" />
+  <button type="submit">{{ entry }}</button>
+</form>
+{% endfor %}
+{% endif %}
+{% if status == "needs_switch_confirm" %}
+<form method="post" action="/review-queue/session">
+  <input type="hidden" name="repo" value="{{ repo }}" />
+  <input type="hidden" name="number" value="{{ number }}" />
+  <input type="hidden" name="action" value="open" />
+  {% if entry %}<input type="hidden" name="entry" value="{{ entry }}" />{% endif %}
+  <button type="submit" name="decision" value="keep">{{ labels["review_queue.session.keep"] }}</button>
+  <button type="submit" name="decision" value="switch">{{ labels["review_queue.session.switch"] }}</button>
+  <button type="submit" name="decision" value="cancel">{{ labels["review_queue.session.cancel"] }}</button>
+</form>
+{% endif %}
+{% if status == "needs_close_old" %}
+<form method="post" action="/review-queue/session">
+  <input type="hidden" name="repo" value="{{ repo }}" />
+  <input type="hidden" name="number" value="{{ number }}" />
+  <input type="hidden" name="action" value="{{ action }}" />
+  <input type="hidden" name="close_old" value="1" />
+  {% if entry %}<input type="hidden" name="entry" value="{{ entry }}" />{% endif %}
+  {% if session_id %}<input type="hidden" name="session_id" value="{{ session_id }}" />{% endif %}
+  {% if decision %}<input type="hidden" name="decision" value="{{ decision }}" />{% endif %}
+  <button type="submit">{{ labels["review_queue.session.close_old"] }}</button>
+</form>
+{% endif %}
+{% if status == "history" %}
+{% for item in history %}
+<p>{{ item.entry }} {{ item.session_id }} {% if item.is_current %}{{ labels["review_queue.session.current"] }}{% endif %}</p>
+<form method="post" action="/review-queue/session">
+  <input type="hidden" name="repo" value="{{ repo }}" />
+  <input type="hidden" name="number" value="{{ number }}" />
+  <input type="hidden" name="action" value="restore_history" />
+  <input type="hidden" name="entry" value="{{ item.entry }}" />
+  <input type="hidden" name="session_id" value="{{ item.session_id }}" />
+  <button type="submit">{{ labels["review_queue.session.restore"] }}</button>
+</form>
+{% endfor %}
+{% endif %}
+{% if handoff_text %}
+<p>{{ labels["review_queue.session.copy_handoff"] }}</p>
+<pre>{{ handoff_text }}</pre>
+{% endif %}
+<p><a href="/review-queue/">{{ labels["review_queue.session.back"] }}</a></p>
+{% endblock %}

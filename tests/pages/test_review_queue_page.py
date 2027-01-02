@@ -7,8 +7,14 @@ from fastapi.testclient import TestClient
 from httpx import Response
 
 from dev_workbench.app import assemble, create_app
-from dev_workbench.domain.memory import FrozenClock, MemoryWorkItemRepository
+from dev_workbench.domain.memory import (
+    FrozenClock,
+    MemoryAgentSessionRepository,
+    MemoryWorkItemRepository,
+)
+from dev_workbench.domain.memory_agents import MemoryLocalAgent
 from dev_workbench.domain.memory_tracking import MemoryTrackingRepository
+from dev_workbench.domain.ports import AgentEntry
 from dev_workbench.domain.repo_policy import RepoPolicy
 from dev_workbench.domain.shared import (
     Account,
@@ -30,8 +36,11 @@ from dev_workbench.domain.shared import (
 )
 from dev_workbench.domain.shared.enums import Turn
 from dev_workbench.domain.viewer import Viewer
+from dev_workbench.infra.paths import ensure_private_dir
 from dev_workbench.pages.review_queue import ReviewQueuePage
 from dev_workbench.pages.review_queue.view_model import build_view
+from dev_workbench.services.handoff import LocalHandoffService
+from dev_workbench.services.item_session import LocalItemSessionService, RepoSessionConfig
 from dev_workbench.services.my_prs import ItemCard
 from dev_workbench.services.review import MemoryReviewService, ReviewRow
 
@@ -120,15 +129,43 @@ def _patch(
 def _client(
     tmp_path: Path, patch: ItemPatch, extra: ItemPatch | None = None
 ) -> tuple[TestClient, MemoryTrackingRepository]:
+    client, tracking, _agents = _session_client(tmp_path, patch, extra)
+    return client, tracking
+
+
+def _session_client(
+    tmp_path: Path, patch: ItemPatch, extra: ItemPatch | None = None
+) -> tuple[TestClient, MemoryTrackingRepository, MemoryLocalAgent]:
     items = MemoryWorkItemRepository()
     items.apply((patch,) if extra is None else (patch, extra))
     tracking = MemoryTrackingRepository()
     service = MemoryReviewService(items, tracking, _Catalog(), FrozenClock(NOW))
-    page = ReviewQueuePage(service, _Session(), FrozenClock(NOW).now)
+    work = ensure_private_dir(tmp_path / "work")
+    agents = MemoryLocalAgent(
+        entries=(
+            AgentEntry(id="cursor-cli", can_restore=True, sends_to_external_model=True),
+            AgentEntry(id="cursor-editor", can_restore=False, sends_to_external_model=True),
+        )
+    )
+    sessions = LocalItemSessionService(
+        items,
+        MemoryAgentSessionRepository(),
+        agents,
+        FrozenClock(NOW),
+        {REPO: RepoSessionConfig(str(work), "", True)},
+        "cursor-cli",
+    )
+    page = ReviewQueuePage(
+        service,
+        _Session(),
+        FrozenClock(NOW).now,
+        sessions,
+        LocalHandoffService(items, _Catalog(), FrozenClock(NOW), service),
+    )
     app = create_app(tmp_path / "data", pages=[page])
     client = TestClient(app, base_url="http://127.0.0.1")
     _login(client, app.state)
-    return client, tracking
+    return client, tracking, agents
 
 
 def test_page_lists_row_and_folds_large_change(tmp_path: Path) -> None:
@@ -142,6 +179,10 @@ def test_page_lists_row_and_folds_large_change(tmp_path: Path) -> None:
     assert "大改动" in page.text
     assert "<details>" in page.text
     assert "看完了" in page.text
+    assert "打开会话" in page.text
+    assert "创建新会话" in page.text
+    assert "查看历史会话" in page.text
+    assert "cursor-editor" in page.text
     assert 'src="/static/csrf.js"' in page.text
 
 
@@ -272,3 +313,143 @@ def test_view_rejects_non_https_links() -> None:
     )
     view = build_view((row,), only_mine=True, include_drafts=False, now=NOW)
     assert view.rows[0].url is None
+
+
+def _post_session(client: TestClient, data: dict[str, str]) -> Response:
+    posted = _post(client, "/review-queue/session", data)
+    return posted
+
+
+def test_open_session_requires_csrf_and_opens(tmp_path: Path) -> None:
+    client, _tracking = _client(tmp_path, _patch())
+    denied = client.post(
+        "/review-queue/session",
+        data={"repo": "octo/demo", "number": "1", "action": "open"},
+        follow_redirects=False,
+    )
+    assert denied.status_code == 403
+    opened = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "open"})
+    assert opened.status_code == 200
+    assert "已打开会话。" in opened.text
+
+
+def test_create_new_and_history_keep_close_old_retry(tmp_path: Path) -> None:
+    client, _tracking = _client(tmp_path, _patch())
+    opened = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "open"})
+    assert "已打开会话。" in opened.text
+    blocked = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "create_new"})
+    assert "旧会话仍在运行" in blocked.text
+    assert 'name="action" value="create_new"' in blocked.text
+    created = _post_session(
+        client,
+        {"repo": "octo/demo", "number": "1", "action": "create_new", "close_old": "1"},
+    )
+    assert "已打开会话。" in created.text
+    history = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "history"})
+    assert "历史会话" in history.text
+    assert "mem-1" in history.text
+    assert "mem-2" in history.text
+
+
+def test_continue_with_other_tool_hides_current_entry(tmp_path: Path) -> None:
+    client, _tracking = _client(tmp_path, _patch())
+    _post_session(client, {"repo": "octo/demo", "number": "1", "action": "open"})
+    page = client.get("/review-queue/")
+    assert "cursor-editor" in page.text
+    assert 'value="cursor-cli"' not in page.text
+    blocked = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "continue_with",
+            "entry": "cursor-editor",
+        },
+    )
+    assert "旧会话仍在运行" in blocked.text
+    assert 'name="entry" value="cursor-editor"' in blocked.text
+    continued = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "continue_with",
+            "entry": "cursor-editor",
+            "close_old": "1",
+        },
+    )
+    assert "已打开会话。" in continued.text
+    switched = client.get("/review-queue/")
+    assert "cursor-cli" in switched.text
+    assert 'value="cursor-editor"' not in switched.text
+
+
+def test_restore_failed_shows_review_handoff(tmp_path: Path) -> None:
+    client, _tracking, agents = _session_client(tmp_path, _patch())
+    opened = _post_session(
+        client,
+        {"repo": "octo/demo", "number": "1", "action": "open", "entry": "cursor-editor"},
+    )
+    assert "已打开会话。" in opened.text
+    agents.stop("cursor-editor", "mem-1")
+    failed = _post_session(
+        client,
+        {"repo": "octo/demo", "number": "1", "action": "open", "entry": "cursor-editor"},
+    )
+    assert "无法按原会话恢复。" in failed.text
+    assert "复制交接文本" in failed.text
+    assert "# 检视这个 PR" in failed.text
+    assert "安全提醒" in failed.text
+    assert "abcdef1" in failed.text
+
+
+def test_register_work_dir_retries_original_menu_action(tmp_path: Path) -> None:
+    missing = tmp_path / "missing-work"
+    config = tmp_path / "config.toml"
+    config.write_text(
+        "\n".join(
+            (
+                "[[repositories]]",
+                'full_name = "octo/demo"',
+                f'local_dir = "{missing.as_posix()}"',
+                "allow_external_model = true",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    assembled = assemble(data_dir=tmp_path / "data", config_path=config)
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app.state)
+    blocked = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "create_new",
+            "entry": "cursor-cli",
+            "close_old": "1",
+        },
+    )
+    assert "请先登记本机工作目录。" in blocked.text
+    assert 'name="retry_action" value="create_new"' in blocked.text
+    assert 'name="entry" value="cursor-cli"' in blocked.text
+    assert 'name="close_old" value="1"' in blocked.text
+    work = tmp_path / "picked"
+    work.mkdir()
+    created = _post_session(
+        client,
+        {
+            "repo": "octo/demo",
+            "number": "1",
+            "action": "register_work_dir",
+            "retry_action": "create_new",
+            "entry": "cursor-cli",
+            "close_old": "1",
+            "work_dir": str(work),
+        },
+    )
+    assert "已打开会话。" in created.text
+    history = _post_session(client, {"repo": "octo/demo", "number": "1", "action": "history"})
+    assert "mem-1" in history.text
+    assert "当前" in history.text
