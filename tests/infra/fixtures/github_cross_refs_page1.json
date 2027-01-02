@@ -1,0 +1,45 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "number": 1,
+        "title": "hello",
+        "body": "world",
+        "url": "https://example.com/1",
+        "isDraft": false,
+        "merged": false,
+        "state": "OPEN",
+        "createdAt": "2026-12-31T06:00:00Z",
+        "updatedAt": "2026-12-31T06:00:00Z",
+        "closedAt": null,
+        "author": {"login": "me", "databaseId": 1, "__typename": "User"},
+        "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repository": {"nameWithOwner": "octo/demo", "isPrivate": false},
+        "timelineItems": {
+          "pageInfo": {"hasNextPage": true, "endCursor": "link-2"},
+          "nodes": [
+            {
+              "__typename": "CrossReferencedEvent",
+              "willCloseTarget": false,
+              "source": {
+                "__typename": "Issue",
+                "number": 21,
+                "repository": {"nameWithOwner": "octo/demo"}
+              }
+            },
+            {
+              "__typename": "CrossReferencedEvent",
+              "willCloseTarget": true,
+              "source": {
+                "__typename": "PullRequest",
+                "number": 22,
+                "repository": {"nameWithOwner": "octo/demo"}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "rateLimit": {"cost": 1}
+  }
+}

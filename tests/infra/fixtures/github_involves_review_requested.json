@@ -1,0 +1,26 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 1,
+      "pageInfo": {"hasNextPage": false, "endCursor": null},
+      "nodes": [
+        {
+          "number": 14,
+          "title": "review requested",
+          "body": "",
+          "url": "https://example.com/14",
+          "isDraft": false,
+          "merged": false,
+          "state": "OPEN",
+          "updatedAt": "2026-12-31T06:00:00Z",
+          "createdAt": "2026-12-30T06:00:00Z",
+          "closedAt": null,
+          "headRefOid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "author": {"login": "other", "databaseId": 2, "__typename": "User"},
+          "repository": {"nameWithOwner": "octo/demo", "isPrivate": false}
+        }
+      ]
+    },
+    "rateLimit": {"cost": 1}
+  }
+}

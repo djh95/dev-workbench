@@ -1,0 +1,23 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 1,
+      "pageInfo": {"hasNextPage": false, "endCursor": null},
+      "nodes": [
+        {
+          "number": 12,
+          "title": "mentioned",
+          "body": "@me please look",
+          "url": "https://example.com/12",
+          "state": "OPEN",
+          "updatedAt": "2026-12-31T06:00:00Z",
+          "createdAt": "2026-12-30T06:00:00Z",
+          "closedAt": null,
+          "author": {"login": "other", "databaseId": 2, "__typename": "User"},
+          "repository": {"nameWithOwner": "octo/demo", "isPrivate": false}
+        }
+      ]
+    },
+    "rateLimit": {"cost": 1}
+  }
+}

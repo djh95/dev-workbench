@@ -31,9 +31,10 @@ from dev_workbench.domain.shared.parts import (
     ThreadComment,
 )
 from dev_workbench.domain.shared.values import Account, CommitSha, ItemRef
+from dev_workbench.infra.forges.github.fetch_links import TIMELINE, drain_links, links_of
 from dev_workbench.infra.forges.github.fetch_pages import drain_checks, drain_reviews
 
-_DETAIL = frozenset({Part.FILES, Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES})
+_DETAIL = frozenset({Part.FILES, Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES, Part.LINKS})
 _FILE_PAGE = 100
 _ACTOR = "login databaseId __typename"
 _SUMMARY = (
@@ -102,6 +103,8 @@ def _attach(
         cost += drain_checks(api, ref, filled)
     if Part.REVIEWS in parts and ref.kind == ItemKind.PULL_REQUEST:
         cost += drain_reviews(api, ref, filled)
+    if Part.LINKS in parts:
+        cost += drain_links(api, ref, filled)
     return _fill(patch, filled, parts, now), cost
 
 
@@ -136,6 +139,8 @@ def _query(kind: ItemKind, parts: frozenset[Part]) -> str:
             f"comments(first:100){{pageInfo{{hasNextPage}} nodes{{id body url createdAt "
             f"author{{{_ACTOR}}}}}}}"
         )
+    if Part.LINKS in parts:
+        fields.append(TIMELINE)
     target = "pullRequest" if kind == ItemKind.PULL_REQUEST else "issue"
     return (
         "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){"
@@ -159,6 +164,7 @@ def _fill(
         else None
     )
     activities = _activities(node) if Part.ACTIVITIES in parts else None
+    links = links_of(patch.ref, node) if Part.LINKS in parts else None
     return ItemPatch(
         patch.ref,
         patch.summary,
@@ -166,6 +172,7 @@ def _fill(
         None if checks is None else Fetched(checks, now, head),
         None if reviews is None else Fetched(reviews, now, head),
         None if activities is None else Fetched(activities, now, head),
+        None if links is None else Fetched(links, now, head),
     )
 
 

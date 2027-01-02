@@ -136,7 +136,8 @@ def _needed_parts(
         needed.add(Part.REVIEWS)
     if _block_needed(item.activities, stamps.get(Part.ACTIVITIES), item, now, ttl=False):
         needed.add(Part.ACTIVITIES)
-    # A11 的 fetch 尚未返回 LINKS；C2 落地前请求该块会让已补齐的 PR 每轮空转。
+    if _block_needed(item.links, stamps.get(Part.LINKS), item, now, ttl=False):
+        needed.add(Part.LINKS)
     return frozenset(needed)
 
 

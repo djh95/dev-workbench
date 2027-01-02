@@ -1,0 +1,30 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "timelineItems": {
+          "pageInfo": {"hasNextPage": false, "endCursor": null},
+          "nodes": [
+            {
+              "__typename": "ConnectedEvent",
+              "subject": {
+                "__typename": "Issue",
+                "number": 23,
+                "repository": {"nameWithOwner": "octo/demo"}
+              }
+            },
+            {
+              "__typename": "MarkedAsDuplicateEvent",
+              "canonical": {
+                "__typename": "PullRequest",
+                "number": 24,
+                "repository": {"nameWithOwner": "octo/demo"}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "rateLimit": {"cost": 1}
+  }
+}
