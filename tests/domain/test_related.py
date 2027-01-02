@@ -174,17 +174,44 @@ def test_mentions_parse_title_body_comments_and_reviews() -> None:
     }
 
 
-def test_uncached_mention_has_no_title() -> None:
+def test_uncached_unknown_mention_is_not_treated_as_issue() -> None:
     items = MemoryWorkItemRepository()
     pr = PullRequest(ref=_ref(1), summary=_summary(body="needs #42"))
     _store(items, pr)
     loaded = items.get(pr.ref)
     assert loaded is not None
+    assert related_of(loaded, items) == ()
+
+
+def test_cached_pr_resolves_unknown_mention_to_that_pr() -> None:
+    items = MemoryWorkItemRepository()
+    current = PullRequest(ref=_ref(1), summary=_summary(body="needs #42"))
+    mentioned = PullRequest(ref=_ref(42), summary=_summary(title="forty-two"))
+    _store(items, current)
+    loaded = items.get(current.ref)
+    assert loaded is not None
+    assert related_of(loaded, items) == ()
+    _store(items, mentioned)
     found = related_of(loaded, items)
     assert len(found) == 1
     assert found[0].kind is RelationKind.MENTION
+    assert found[0].ref == mentioned.ref
+    assert found[0].title == "forty-two"
+
+
+def test_uncached_pull_url_still_resolves_as_pr() -> None:
+    items = MemoryWorkItemRepository()
+    pr = PullRequest(
+        ref=_ref(1),
+        summary=_summary(body="see https://github.com/octo/demo/pull/42"),
+    )
+    _store(items, pr)
+    loaded = items.get(pr.ref)
+    assert loaded is not None
+    found = related_of(loaded, items)
+    assert len(found) == 1
+    assert found[0].ref == _ref(42)
     assert found[0].title is None
-    assert found[0].ref.number == 42
 
 
 def test_shared_files_use_index_and_cap_at_five() -> None:

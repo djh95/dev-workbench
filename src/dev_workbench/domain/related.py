@@ -187,8 +187,8 @@ def _resolve_mention(hit: _MentionHit, items: WorkItemRepository) -> tuple[ItemR
         return cached
     if hit.kind is not None:
         return (ItemRef(repo=hit.repo, kind=hit.kind, number=hit.number),)
-    # 未缓存且种类未知时先按 Issue 占位，标题保持未知。
-    return (ItemRef(repo=hit.repo, kind=ItemKind.ISSUE, number=hit.number),)
+    # 未缓存且种类未知时不能猜成 Issue 或 PR。
+    return ()
 
 
 def _is_self(current: ItemRef, found: ItemRef, mentioned_kind: ItemKind | None) -> bool:
