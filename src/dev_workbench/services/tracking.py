@@ -9,9 +9,12 @@ from typing import Protocol
 
 from dev_workbench.domain.ports import Clock, TrackingRepository, WorkItemRepository
 from dev_workbench.domain.pull_request import PullRequest
+from dev_workbench.domain.shared.enums import ItemKind as ItemKind
 from dev_workbench.domain.shared.enums import ReviewMark
 from dev_workbench.domain.shared.errors import InvalidInputError, NotFoundError
-from dev_workbench.domain.shared.values import ItemRef, UndoToken
+from dev_workbench.domain.shared.values import ItemRef as ItemRef
+from dev_workbench.domain.shared.values import RepoRef as RepoRef
+from dev_workbench.domain.shared.values import UndoToken as UndoToken
 from dev_workbench.domain.user_tracking import UserTracking
 from dev_workbench.domain.viewer import Viewer
 from dev_workbench.domain.work_item import WorkItem

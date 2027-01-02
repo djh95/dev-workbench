@@ -1,6 +1,13 @@
 {% extends "layout.html" %}
 {% block content %}
 <h1>{{ view.title }}</h1>
+<p><a href="{{ view.hidden_href }}">{{ view.hidden_label }}</a></p>
+{% if view.undo_token %}
+<form method="post" action="/inbox/undo">
+  <input type="hidden" name="token" value="{{ view.undo_token }}" />
+  <button type="submit">{{ view.undo }}</button>
+</form>
+{% endif %}
 {% if not view.groups %}
 <p>{{ view.empty }}</p>
 {% else %}
@@ -27,7 +34,40 @@
     {% if row.url %}<a href="{{ row.url }}">{{ row.repo_and_number }}</a>{% else %}{{ row.repo_and_number }}{% endif %}
     {{ row.title }}{% if row.draft %}（草稿）{% endif %}
     <p>{{ view.why }}：{{ row.why }}</p>
+    {% if view.hidden %}
+    <form method="post" action="/inbox/restore">
+      {{ ids(row) }}
+      <button type="submit">{{ view.restore }}</button>
+    </form>
+    {% else %}
+    <form method="post" action="/inbox/seen">
+      {{ ids(row) }}
+      <button type="submit">{{ view.seen }}</button>
+    </form>
+    <form method="post" action="/inbox/snooze">
+      {{ ids(row) }}
+      <label>{{ view.snooze_until }} <input type="text" name="until" /></label>
+      <button type="submit">{{ view.snooze }}</button>
+    </form>
+    <form method="post" action="/inbox/dismiss">
+      {{ ids(row) }}
+      <button type="submit">{{ view.dismiss }}</button>
+    </form>
+    <form method="post" action="/inbox/irrelevant">
+      {{ ids(row) }}
+      <input type="hidden" name="signals" value="{{ row.signals }}" />
+      <button type="submit">{{ view.irrelevant }}</button>
+    </form>
+    {% endif %}
   </li>
   {% endfor %}
 </ul>
+{% endmacro %}
+
+{% macro ids(row) %}
+<input type="hidden" name="forge" value="{{ row.forge }}" />
+<input type="hidden" name="owner" value="{{ row.owner }}" />
+<input type="hidden" name="name" value="{{ row.name }}" />
+<input type="hidden" name="kind" value="{{ row.kind }}" />
+<input type="hidden" name="number" value="{{ row.number }}" />
 {% endmacro %}
