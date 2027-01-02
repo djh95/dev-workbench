@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from dev_workbench.pages.base import Page
+from dev_workbench.pages.components.sync_bar import build_sync_bar
 from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.my_prs.copy import MY_PRS_COPY
 from dev_workbench.pages.my_prs.view_model import build_view
@@ -25,6 +26,7 @@ from dev_workbench.services.my_prs import (
     MyPullRequestsService,
 )
 from dev_workbench.services.session import SessionService, Viewer
+from dev_workbench.services.sync import SyncStatusReader
 from dev_workbench.services.tracking import ItemKind, RepoRef, TrackingService, UndoToken
 
 _TEMPLATES = Jinja2Templates(
@@ -65,6 +67,7 @@ class MyPrsPage(Page):
         now: Callable[[], datetime],
         item_sessions: ItemSessionService,
         handoff: HandoffService,
+        sync: SyncStatusReader,
     ) -> None:
         self._service = service
         self._tracking = tracking
@@ -72,6 +75,7 @@ class MyPrsPage(Page):
         self._now = now
         self._item_sessions = item_sessions
         self._handoff = handoff
+        self._sync = sync
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -145,6 +149,7 @@ class MyPrsPage(Page):
                 "csrf_token": current_csrf(request),
                 "view": view,
                 "query": query,
+                "sync_bar": build_sync_bar(self._sync.status()),
             }
         )
         return HTMLResponse(html)

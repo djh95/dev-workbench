@@ -9,10 +9,28 @@
     />
     <title>{{ title }}</title>
     <script src="/static/csrf.js" defer></script>
+    <script src="/static/keyboard.js" defer></script>
   </head>
   <body>
     <header>
       <p>{{ brand }}</p>
+      {% if sync_bar %}
+      <section>
+        <h2>{{ sync_bar.title }}</h2>
+        {% if sync_bar.rows %}
+        <ul>
+          {% for row in sync_bar.rows %}
+          <li>{{ row }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p>{{ sync_bar.empty }}</p>
+        {% endif %}
+        <form method="post" action="/inbox/refresh">
+          <button type="submit">{{ sync_bar.refresh }}</button>
+        </form>
+      </section>
+      {% endif %}
     </header>
     <main>
       {% block content %}{% endblock %}

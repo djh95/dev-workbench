@@ -30,7 +30,7 @@
 {% macro rows(items, view) %}
 <ul>
   {% for row in items %}
-  <li>
+  <li data-inbox-row tabindex="0">
     {% if row.url %}<a href="{{ row.url }}">{{ row.repo_and_number }}</a>{% else %}{{ row.repo_and_number }}{% endif %}
     {{ row.title }}{% if row.draft %}（草稿）{% endif %}
     <p>{{ view.why }}：{{ row.why }}</p>

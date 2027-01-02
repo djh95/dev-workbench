@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from dev_workbench.pages.base import Page
+from dev_workbench.pages.components.sync_bar import build_sync_bar
 from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.review_queue.session_actions import session_page
 from dev_workbench.pages.review_queue.view_model import build_view
@@ -20,6 +21,7 @@ from dev_workbench.services.handoff import HandoffService
 from dev_workbench.services.item_session import ItemSessionService
 from dev_workbench.services.review import ReviewService
 from dev_workbench.services.session import SessionService
+from dev_workbench.services.sync import SyncStatusReader
 
 _TEMPLATES = Jinja2Templates(
     directory=[
@@ -42,12 +44,14 @@ class ReviewQueuePage(Page):
         now: Callable[[], datetime],
         item_sessions: ItemSessionService,
         handoff: HandoffService,
+        sync: SyncStatusReader,
     ) -> None:
         self._service = service
         self._session = session
         self._now = now
         self._item_sessions = item_sessions
         self._handoff = handoff
+        self._sync = sync
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -78,6 +82,7 @@ class ReviewQueuePage(Page):
                     "brand": text(LAYOUT_COPY, "layout.brand"),
                     "csrf_token": current_csrf(request),
                     "view": view,
+                    "sync_bar": build_sync_bar(self._sync.status()),
                 }
             )
             return HTMLResponse(html)

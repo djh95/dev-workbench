@@ -4,6 +4,12 @@ from __future__ import annotations
 
 LAYOUT_COPY: dict[str, str] = {
     "layout.brand": "研发工作台",
+    "layout.sync.title": "同步状态",
+    "layout.sync.empty": "尚未同步。",
+    "layout.sync.refresh": "刷新",
+    "layout.sync.running": "进行中",
+    "layout.sync.last": "上次成功",
+    "layout.sync.retry": "限流重试",
 }
 
 LOGIN_COPY: dict[str, str] = {

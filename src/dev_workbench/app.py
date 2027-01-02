@@ -16,7 +16,11 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from dev_workbench.domain.memory import MemoryAgentSessionRepository, MemoryWorkItemRepository
+from dev_workbench.domain.memory import (
+    MemoryAgentSessionRepository,
+    MemorySyncStateRepository,
+    MemoryWorkItemRepository,
+)
 from dev_workbench.domain.memory_agents import MemoryLocalAgent
 from dev_workbench.domain.memory_tracking import MemoryTrackingRepository
 from dev_workbench.domain.ports import AgentEntry
@@ -43,6 +47,7 @@ from dev_workbench.pages.my_prs import MyPrsPage
 from dev_workbench.pages.review_queue import ReviewQueuePage
 from dev_workbench.pages.security import LoginCodes, attach_guard, current_csrf
 from dev_workbench.pages.urls import https_url
+from dev_workbench.services.detail_refresh import DetailRefreshScope
 from dev_workbench.services.handoff import HandoffKind, LocalHandoffService
 from dev_workbench.services.inbox import InboxService, LocalInboxService, default_inbox_sources
 from dev_workbench.services.item_session import LocalItemSessionService, RepoSessionConfig
@@ -55,6 +60,7 @@ from dev_workbench.services.my_prs import (
 )
 from dev_workbench.services.review import MemoryReviewService, ReviewService
 from dev_workbench.services.session import LocalSessionService, SessionService
+from dev_workbench.services.sync import SyncService
 from dev_workbench.services.tracking import MemoryTrackingService
 
 _JSON_FORMAT_VERSION = 1
@@ -105,6 +111,16 @@ def assemble(
     watched, words = _watched_paths(config, catalog), _keywords(config, catalog)
     session = LocalSessionService(gateway, catalog, watched, words)
     clock = UtcClock()
+    sync_states = MemorySyncStateRepository()
+    viewer = session.current_viewer()
+    sync = SyncService(
+        viewer,
+        gateway,
+        items,
+        sync_states,
+        clock,
+        (DetailRefreshScope(viewer, items, clock),),
+    )
     tracking = MemoryTrackingRepository()
     my_prs = LocalMyPullRequestsService(items, catalog, clock, tracking)
     tracking_service = MemoryTrackingService(tracking, items, clock)
@@ -120,9 +136,9 @@ def assemble(
     item_sessions = _item_sessions(data_dir, config, catalog, items, clock)
     chosen: dict[str, Page] = {}
     for page in (
-        InboxPage(inbox, tracking_service, session),
-        MyPrsPage(my_prs, tracking_service, session, clock.now, item_sessions, handoff),
-        ReviewQueuePage(review, session, clock.now, item_sessions, handoff),
+        InboxPage(inbox, tracking_service, session, sync),
+        MyPrsPage(my_prs, tracking_service, session, clock.now, item_sessions, handoff, sync),
+        ReviewQueuePage(review, session, clock.now, item_sessions, handoff, sync),
         *pages,
     ):
         chosen[page.path] = page
@@ -133,6 +149,8 @@ def assemble(
     app.state.review = review
     app.state.inbox = inbox
     app.state.catalog = catalog
+    app.state.sync = sync
+    app.state.sync_states = sync_states
     return AssembledApp(
         app=app,
         session=session,

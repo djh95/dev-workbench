@@ -16,9 +16,9 @@ from dev_workbench.domain.ports import (
     ForgeGateway,
     SyncState,
     SyncStateRepository,
-    SyncStatus,
     WorkItemRepository,
 )
+from dev_workbench.domain.ports import SyncStatus as SyncStatus
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.shared.enums import Part, ScopeName
 from dev_workbench.domain.shared.errors import (
@@ -61,6 +61,13 @@ class SyncScope(Protocol):
     def next_batch(
         self, gateway: ForgeGateway, since: datetime | None, cursor: str | None
     ) -> ScopeBatch: ...
+
+
+class SyncStatusReader(Protocol):
+    """页面读取同步进度与限流重试时间。"""
+
+    def status(self) -> Sequence[SyncStatus]: ...
+    def request_run(self) -> bool: ...
 
 
 class SyncService:
