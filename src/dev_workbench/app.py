@@ -16,7 +16,11 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from dev_workbench.domain.memory import MemoryAgentSessionRepository, MemoryWorkItemRepository
+from dev_workbench.domain.memory import (
+    MemoryAgentSessionRepository,
+    MemorySyncStateRepository,
+    MemoryWorkItemRepository,
+)
 from dev_workbench.domain.memory_agents import MemoryLocalAgent
 from dev_workbench.domain.memory_tracking import MemoryTrackingRepository
 from dev_workbench.domain.ports import AgentEntry
@@ -55,6 +59,7 @@ from dev_workbench.services.my_prs import (
 )
 from dev_workbench.services.review import MemoryReviewService, ReviewService
 from dev_workbench.services.session import LocalSessionService, SessionService
+from dev_workbench.services.sync import StoredSyncStatus
 from dev_workbench.services.tracking import MemoryTrackingService
 
 _JSON_FORMAT_VERSION = 1
@@ -105,6 +110,8 @@ def assemble(
     watched, words = _watched_paths(config, catalog), _keywords(config, catalog)
     session = LocalSessionService(gateway, catalog, watched, words)
     clock = UtcClock()
+    sync_states = MemorySyncStateRepository()
+    sync_status = StoredSyncStatus(sync_states, session.current_viewer().owner_id)
     tracking = MemoryTrackingRepository()
     my_prs = LocalMyPullRequestsService(items, catalog, clock, tracking)
     tracking_service = MemoryTrackingService(tracking, items, clock)
@@ -133,6 +140,8 @@ def assemble(
     app.state.review = review
     app.state.inbox = inbox
     app.state.catalog = catalog
+    app.state.sync_status = sync_status
+    app.state.sync_states = sync_states
     return AssembledApp(
         app=app,
         session=session,

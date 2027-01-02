@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from dev_workbench.pages.base import Page
+from dev_workbench.pages.components.sync_bar import bar_from_request
 from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.my_prs.copy import MY_PRS_COPY
 from dev_workbench.pages.my_prs.view_model import build_view
@@ -145,6 +146,7 @@ class MyPrsPage(Page):
                 "csrf_token": current_csrf(request),
                 "view": view,
                 "query": query,
+                "sync_bar": bar_from_request(request),
             }
         )
         return HTMLResponse(html)

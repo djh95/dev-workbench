@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from dev_workbench.pages.base import Page
+from dev_workbench.pages.components.sync_bar import bar_from_request
 from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.inbox.view_model import build_view
 from dev_workbench.pages.security import current_csrf
@@ -59,9 +60,15 @@ class InboxPage(Page):
                     "brand": text(LAYOUT_COPY, "layout.brand"),
                     "csrf_token": current_csrf(request),
                     "view": view,
+                    "sync_bar": bar_from_request(request),
                 }
             )
             return HTMLResponse(html)
+
+        @router.post("/refresh")
+        def refresh(request: Request) -> RedirectResponse:
+            request.app.state.sync_status.request_run()
+            return _back(request, None)
 
         for action in _ACTIONS:
             router.add_api_route(f"/{action}", self._handler(action), methods=["POST"])
