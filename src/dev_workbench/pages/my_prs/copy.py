@@ -3,6 +3,12 @@
 MY_PRS_COPY: dict[str, str] = {
     "my_prs.title": "我的 PR",
     "my_prs.empty": "当前没有符合条件的 PR。",
+    "my_prs.hidden": "已隐藏",
+    "my_prs.back": "返回我的 PR",
+    "my_prs.hidden.empty": "当前没有已隐藏的 PR。",
+    "my_prs.hide": "隐藏",
+    "my_prs.restore": "恢复",
+    "my_prs.undo": "撤销",
     "my_prs.scope.all": "全部",
     "my_prs.scope.needs_me": "需要我做",
     "my_prs.scope.waiting_others": "等别人",

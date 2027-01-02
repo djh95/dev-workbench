@@ -8,11 +8,12 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 
-from dev_workbench.domain.ports import Clock, ItemFilter, WorkItemRepository
+from dev_workbench.domain.ports import Clock, ItemFilter, TrackingRepository, WorkItemRepository
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.repo_policy import RepositoryCatalog
 from dev_workbench.domain.shared.enums import ItemKind, ItemState, Part, Turn
 from dev_workbench.domain.shared.values import CommitSha, ItemRef, Reason, require_utc
+from dev_workbench.domain.user_tracking import UserTracking
 from dev_workbench.domain.viewer import Viewer
 
 _LIST_PARTS = frozenset({Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES})
@@ -88,15 +89,15 @@ class LocalMyPullRequestsService:
         items: WorkItemRepository,
         catalog: RepositoryCatalog,
         clock: Clock,
+        tracking: TrackingRepository,
     ) -> None:
         self._items = items
         self._catalog = catalog
         self._clock = clock
+        self._tracking = tracking
 
     def list(self, viewer: Viewer, query: MyPrQuery | None = None) -> Sequence[ItemCard]:
         wanted = query or MyPrQuery()
-        if wanted.only_hidden:
-            return ()
         now = self._clock.now()
         found = self._items.query(
             ItemFilter(kind=ItemKind.PULL_REQUEST, authors=viewer.all_accounts),
@@ -106,6 +107,7 @@ class LocalMyPullRequestsService:
             card
             for item in found
             if isinstance(item, PullRequest)
+            and _hidden(self._tracking.get(viewer.owner_id, item.ref), item) is wanted.only_hidden
             and (card := self._card(item, viewer, now)) is not None
             and _matches(card, wanted)
         ]
@@ -134,6 +136,13 @@ class LocalMyPullRequestsService:
             head_sha=pr.summary.head_sha,
             needs_review_remind=remind,
         )
+
+
+def _hidden(row: UserTracking, item: PullRequest) -> bool:
+    if row.inbox_dismissed_at is None:
+        return False
+    # 草稿态隐藏在读取时判定：PR 转正后自动恢复。
+    return not (row.inbox_dismissed_while_draft and not item.summary.is_draft)
 
 
 def _matches(card: ItemCard, query: MyPrQuery) -> bool:

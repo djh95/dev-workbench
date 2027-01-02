@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from dev_workbench.domain.memory import FrozenClock, MemoryWorkItemRepository
+from dev_workbench.domain.memory_tracking import MemoryTrackingRepository
 from dev_workbench.domain.repo_policy import RepoPolicy
 from dev_workbench.domain.shared import (
     Account,
@@ -115,10 +116,12 @@ def _service(
 ) -> LocalMyPullRequestsService:
     items = MemoryWorkItemRepository()
     items.apply(patches)
+    tracking = MemoryTrackingRepository()
     return LocalMyPullRequestsService(
         items,
         catalog or ConfiguredCatalog(parse_local_config({})),
         FrozenClock(now),
+        tracking,
     )
 
 
@@ -261,3 +264,37 @@ def test_stale_review_marks_remind(number: int, remind: bool) -> None:
         card.ref.number: card for card in _service(*_action_patches(), catalog=catalog).list(VIEWER)
     }
     assert cards[number].needs_review_remind is remind
+
+
+def test_hidden_prs_leave_default_list_and_appear_when_only_hidden() -> None:
+    items = MemoryWorkItemRepository()
+    items.apply(
+        (_ready_patch(1), _ready_patch(2, summary=Fetched(_summary(2, is_draft=True), WHEN, HEAD)))
+    )
+    tracking = MemoryTrackingRepository()
+    tracking.save(tracking.get(VIEWER.owner_id, _ref(1)).dismiss_inbox(WHEN))
+    tracking.save(tracking.get(VIEWER.owner_id, _ref(2)).dismiss_inbox(WHEN, while_draft=True))
+    service = LocalMyPullRequestsService(
+        items,
+        ConfiguredCatalog(parse_local_config({})),
+        FrozenClock(NOW),
+        tracking,
+    )
+    assert [card.ref.number for card in service.list(VIEWER)] == []
+    hidden = service.list(VIEWER, MyPrQuery(only_hidden=True))
+    assert {card.ref.number for card in hidden} == {1, 2}
+
+
+def test_draft_hide_returns_after_ready() -> None:
+    items = MemoryWorkItemRepository()
+    items.apply((_ready_patch(1),))
+    tracking = MemoryTrackingRepository()
+    tracking.save(tracking.get(VIEWER.owner_id, _ref(1)).dismiss_inbox(WHEN, while_draft=True))
+    service = LocalMyPullRequestsService(
+        items,
+        ConfiguredCatalog(parse_local_config({})),
+        FrozenClock(NOW),
+        tracking,
+    )
+    assert [card.ref.number for card in service.list(VIEWER)] == [1]
+    assert service.list(VIEWER, MyPrQuery(only_hidden=True)) == ()
