@@ -140,7 +140,7 @@ def _service(
 ) -> LocalInboxService:
     catalog = _Catalog()
     clock = _Clock()
-    my_prs = LocalMyPullRequestsService(items, catalog, clock)
+    my_prs = LocalMyPullRequestsService(items, catalog, clock, tracking)
     review = MemoryReviewService(items, tracking, catalog, clock)
     return LocalInboxService(
         default_inbox_sources(items, tracking, catalog, my_prs, review),

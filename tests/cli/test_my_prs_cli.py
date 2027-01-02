@@ -31,6 +31,7 @@ from dev_workbench.infra.clock import UtcClock
 from dev_workbench.infra.config import parse_local_config
 from dev_workbench.infra.db.connection import Database, DatabaseError, ReadonlyDatabase
 from dev_workbench.infra.db.migrate import apply_migrations
+from dev_workbench.infra.db.tracking import SqliteTrackingRepository
 from dev_workbench.infra.db.work_items import SqliteWorkItemRepository
 from dev_workbench.services.my_prs import (
     LocalMyPullRequestsService,
@@ -160,6 +161,7 @@ def _service(db_path: Path) -> tuple[ReadonlyDatabase, LocalMyPullRequestsServic
         SqliteWorkItemRepository(database),
         ConfiguredCatalog(parse_local_config({})),
         UtcClock(),
+        SqliteTrackingRepository(database),
     )
     return database, service
 

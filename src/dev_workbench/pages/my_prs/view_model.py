@@ -26,6 +26,10 @@ class MyPrRow:
     remind: str
     repo: str
     number: int
+    forge: str
+    owner: str
+    name: str
+    kind: str
     other_entries: tuple[str, ...]
 
 
@@ -43,6 +47,13 @@ class MyPrsView:
     create_new_other_label: str
     continue_label: str
     history_label: str
+    hidden: bool
+    hidden_label: str
+    hidden_href: str
+    hide: str
+    restore: str
+    undo: str
+    undo_token: str
 
 
 def build_view(
@@ -50,12 +61,15 @@ def build_view(
     query: MyPrQuery,
     now: datetime,
     other_entries: Mapping[tuple[str, int], Sequence[str]] | None = None,
+    *,
+    undo_token: str = "",
 ) -> MyPrsView:
     chosen = {} if other_entries is None else other_entries
     rows = tuple(_row(card, now, chosen) for card in cards)
+    hidden = query.only_hidden
     return MyPrsView(
-        title=text(MY_PRS_COPY, "my_prs.title"),
-        empty=text(MY_PRS_COPY, "my_prs.empty"),
+        title=text(MY_PRS_COPY, "my_prs.hidden" if hidden else "my_prs.title"),
+        empty=text(MY_PRS_COPY, "my_prs.hidden.empty" if hidden else "my_prs.empty"),
         rows=rows,
         scopes=tuple(
             (scope.value, text(MY_PRS_COPY, f"my_prs.scope.{scope.value}"), query.scope is scope)
@@ -83,6 +97,13 @@ def build_view(
         create_new_other_label=text(MY_PRS_COPY, "my_prs.session.create_new_other"),
         continue_label=text(MY_PRS_COPY, "my_prs.session.continue_with"),
         history_label=text(MY_PRS_COPY, "my_prs.session.history"),
+        hidden=hidden,
+        hidden_label=text(MY_PRS_COPY, "my_prs.back" if hidden else "my_prs.hidden"),
+        hidden_href="/my-prs/" if hidden else "/my-prs/?hidden=1",
+        hide=text(MY_PRS_COPY, "my_prs.hide"),
+        restore=text(MY_PRS_COPY, "my_prs.restore"),
+        undo=text(MY_PRS_COPY, "my_prs.undo"),
+        undo_token=undo_token,
     )
 
 
@@ -104,6 +125,10 @@ def _row(
         remind=text(MY_PRS_COPY, "my_prs.remind") if card.needs_review_remind else "",
         repo=f"{card.ref.repo.owner}/{card.ref.repo.name}",
         number=card.ref.number,
+        forge=card.ref.repo.forge,
+        owner=card.ref.repo.owner,
+        name=card.ref.repo.name,
+        kind=card.ref.kind.value,
         other_entries=tuple(
             other_entries.get((f"{card.ref.repo.owner}/{card.ref.repo.name}", card.ref.number), ())
         ),

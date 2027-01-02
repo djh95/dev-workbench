@@ -105,8 +105,8 @@ def assemble(
     watched, words = _watched_paths(config, catalog), _keywords(config, catalog)
     session = LocalSessionService(gateway, catalog, watched, words)
     clock = UtcClock()
-    my_prs = LocalMyPullRequestsService(items, catalog, clock)
     tracking = MemoryTrackingRepository()
+    my_prs = LocalMyPullRequestsService(items, catalog, clock, tracking)
     tracking_service = MemoryTrackingService(tracking, items, clock)
     review = MemoryReviewService(items, tracking, catalog, clock, tracking_service)
     inbox = LocalInboxService(
@@ -121,7 +121,7 @@ def assemble(
     chosen: dict[str, Page] = {}
     for page in (
         InboxPage(inbox, tracking_service, session),
-        MyPrsPage(my_prs, session, clock.now, item_sessions, handoff),
+        MyPrsPage(my_prs, tracking_service, session, clock.now, item_sessions, handoff),
         ReviewQueuePage(review, session, clock.now, item_sessions, handoff),
         *pages,
     ):
@@ -465,7 +465,7 @@ def _assemble_readonly(
         ).current_viewer()
     )
     return _ReadonlyApp(
-        my_prs=LocalMyPullRequestsService(items, catalog, clock),
+        my_prs=LocalMyPullRequestsService(items, catalog, clock, tracking),
         review=review,
         handoff=LocalHandoffService(items, catalog, clock, review),
         viewer=resolved,

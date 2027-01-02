@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from dev_workbench.pages.base import Page
@@ -24,6 +25,7 @@ from dev_workbench.services.my_prs import (
     MyPullRequestsService,
 )
 from dev_workbench.services.session import SessionService, Viewer
+from dev_workbench.services.tracking import ItemKind, RepoRef, TrackingService, UndoToken
 
 _TEMPLATES = Jinja2Templates(
     directory=[
@@ -58,12 +60,14 @@ class MyPrsPage(Page):
     def __init__(
         self,
         service: MyPullRequestsService,
+        tracking: TrackingService,
         session: SessionService,
         now: Callable[[], datetime],
         item_sessions: ItemSessionService,
         handoff: HandoffService,
     ) -> None:
         self._service = service
+        self._tracking = tracking
         self._session = session
         self._now = now
         self._item_sessions = item_sessions
@@ -81,6 +85,39 @@ class MyPrsPage(Page):
             form = await request.form()
             return self._session_page(request, {key: str(value) for key, value in form.items()})
 
+        @router.post("/hide")
+        def hide(
+            request: Request,
+            forge: str = Form(),
+            owner: str = Form(),
+            name: str = Form(),
+            kind: str = Form(),
+            number: int = Form(),
+        ) -> RedirectResponse:
+            token = self._tracking.dismiss_inbox(
+                self._session.current_viewer(), _ref(forge, owner, name, kind, number)
+            )
+            return _back(request, token)
+
+        @router.post("/restore")
+        def restore(
+            request: Request,
+            forge: str = Form(),
+            owner: str = Form(),
+            name: str = Form(),
+            kind: str = Form(),
+            number: int = Form(),
+        ) -> RedirectResponse:
+            token = self._tracking.restore_inbox(
+                self._session.current_viewer(), _ref(forge, owner, name, kind, number)
+            )
+            return _back(request, token)
+
+        @router.post("/undo")
+        def undo(request: Request, token: str = Form()) -> RedirectResponse:
+            self._tracking.undo(self._session.current_viewer(), UndoToken(token))
+            return _back(request, None)
+
         return router
 
     def _list_page(self, request: Request) -> HTMLResponse:
@@ -93,7 +130,13 @@ class MyPrsPage(Page):
             )
             for card in cards
         }
-        view = build_view(cards, query, self._now(), others)
+        view = build_view(
+            cards,
+            query,
+            self._now(),
+            others,
+            undo_token=request.query_params.get("undo", ""),
+        )
         html = _TEMPLATES.get_template("list.html").render(
             {
                 "request": request,
@@ -219,4 +262,32 @@ class MyPrsPage(Page):
 def _query_from_request(request: Request) -> MyPrQuery:
     scope = _SCOPES.get(request.query_params.get("scope", MyPrScope.ALL.value), MyPrScope.ALL)
     action = _ACTIONS.get(request.query_params.get("action", ""))
-    return MyPrQuery(scope=scope, action=action)
+    return MyPrQuery(
+        scope=scope,
+        action=action,
+        only_hidden=request.query_params.get("hidden") == "1",
+    )
+
+
+def _ref(forge: str, owner: str, name: str, kind: str, number: int) -> ItemRef:
+    return ItemRef(
+        repo=RepoRef(forge=forge, owner=owner, name=name),
+        kind=ItemKind(kind),
+        number=number,
+    )
+
+
+def _back(request: Request, token: UndoToken | None) -> RedirectResponse:
+    parsed = urlparse(request.headers.get("referer", ""))
+    host = request.headers.get("host", "")
+    if parsed.netloc and parsed.netloc != host:
+        path, query = "/my-prs/", ""
+    else:
+        path = parsed.path if parsed.path.startswith("/my-prs") else "/my-prs/"
+        query = parsed.query
+    if token is not None:
+        kept = [part for part in query.split("&") if part and not part.startswith("undo=")]
+        kept.append(f"undo={token.value}")
+        query = "&".join(kept)
+    target = f"{path}?{query}" if query else path
+    return RedirectResponse(target, status_code=303)

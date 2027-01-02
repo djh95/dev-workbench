@@ -1,6 +1,13 @@
 {% extends "layout.html" %}
 {% block content %}
 <h1>{{ view.title }}</h1>
+<p><a href="{{ view.hidden_href }}">{{ view.hidden_label }}</a></p>
+{% if view.undo_token %}
+<form method="post" action="/my-prs/undo">
+  <input type="hidden" name="token" value="{{ view.undo_token }}" />
+  <button type="submit">{{ view.undo }}</button>
+</form>
+{% endif %}
 <nav>
   {% for value, label, selected in view.scopes %}
   <a href="?scope={{ value }}" {% if selected %}aria-current="page"{% endif %}>{{ label }}</a>
@@ -31,6 +38,25 @@
       <td>{{ row.stay_days }}</td>
       <td>{{ row.next_step }}</td>
       <td>
+        {% if view.hidden %}
+        <form method="post" action="/my-prs/restore">
+          <input type="hidden" name="forge" value="{{ row.forge }}" />
+          <input type="hidden" name="owner" value="{{ row.owner }}" />
+          <input type="hidden" name="name" value="{{ row.name }}" />
+          <input type="hidden" name="kind" value="{{ row.kind }}" />
+          <input type="hidden" name="number" value="{{ row.number }}" />
+          <button type="submit">{{ view.restore }}</button>
+        </form>
+        {% else %}
+        <form method="post" action="/my-prs/hide">
+          <input type="hidden" name="forge" value="{{ row.forge }}" />
+          <input type="hidden" name="owner" value="{{ row.owner }}" />
+          <input type="hidden" name="name" value="{{ row.name }}" />
+          <input type="hidden" name="kind" value="{{ row.kind }}" />
+          <input type="hidden" name="number" value="{{ row.number }}" />
+          <button type="submit">{{ view.hide }}</button>
+        </form>
+        {% endif %}
         <form method="post" action="/my-prs/session">
           <input type="hidden" name="repo" value="{{ row.repo }}" />
           <input type="hidden" name="number" value="{{ row.number }}" />

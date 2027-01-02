@@ -357,6 +357,49 @@ def test_create_new_retries_after_registering_work_dir(tmp_path: Path) -> None:
     assert "当前" in history.text
 
 
+def _hide_post(client: TestClient, path: str, data: dict[str, str]) -> Response:
+    posted = client.post(
+        path,
+        data=data,
+        headers={
+            "origin": "http://127.0.0.1",
+            "x-csrf-token": _csrf(client),
+            "referer": "http://127.0.0.1/my-prs/",
+        },
+        follow_redirects=False,
+    )
+    assert isinstance(posted, Response)
+    return posted
+
+
+def test_hide_restore_and_undo(tmp_path: Path) -> None:
+    assembled = assemble(data_dir=tmp_path / "data", config_path=tmp_path / "missing.toml")
+    client = TestClient(assembled.app, base_url="http://127.0.0.1")
+    _login(client, assembled.app)
+    item = {
+        "forge": "github",
+        "owner": "octo",
+        "name": "demo",
+        "kind": "pull_request",
+        "number": "1",
+    }
+    denied = client.post("/my-prs/hide", data=item, follow_redirects=False)
+    assert denied.status_code in {403, 400}
+    hidden = _hide_post(client, "/my-prs/hide", item)
+    assert hidden.status_code == 303
+    assert "undo=" in hidden.headers["location"]
+    assert "假数据 PR" not in client.get("/my-prs/").text
+    assert "假数据 PR" in client.get("/my-prs/?hidden=1").text
+    restored = _hide_post(client, "/my-prs/restore", item)
+    assert restored.status_code == 303
+    assert "假数据 PR" in client.get("/my-prs/").text
+    hidden_again = _hide_post(client, "/my-prs/hide", item)
+    token = hidden_again.headers["location"].split("undo=", 1)[1]
+    undone = _hide_post(client, "/my-prs/undo", {"token": token})
+    assert undone.status_code == 303
+    assert "假数据 PR" in client.get("/my-prs/").text
+
+
 def test_view_shows_remind_text() -> None:
     now = datetime(2026, 12, 31, tzinfo=UTC)
     stale = build_view((_card(url="https://example.com/1", remind=True),), MyPrQuery(), now)
