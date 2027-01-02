@@ -1,0 +1,85 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>{{ view.title }}</h1>
+<p><a href="{{ view.hidden_href }}">{{ view.hidden_label }}</a></p>
+{% if view.undo_token %}
+<form method="post" action="/inbox/undo">
+  <input type="hidden" name="token" value="{{ view.undo_token }}" />
+  <button type="submit">{{ view.undo }}</button>
+</form>
+{% endif %}
+{% if not view.groups %}
+<p>{{ view.empty }}</p>
+{% else %}
+{% for group in view.groups %}
+{% if group.collapsed %}
+<details>
+  <summary>{{ group.title }}（{{ group.rows|length }}）</summary>
+  {{ rows(group.rows, view) }}
+</details>
+{% else %}
+<section>
+  <h2>{{ group.title }}</h2>
+  {{ rows(group.rows, view) }}
+</section>
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% macro rows(items, view) %}
+<ul>
+  {% for row in items %}
+  <li>
+    {% if row.url %}<a href="{{ row.url }}">{{ row.repo_and_number }}</a>{% else %}{{ row.repo_and_number }}{% endif %}
+    {{ row.title }}{% if row.draft %}（草稿）{% endif %}
+    <p>{{ view.why }}：{{ row.why }}</p>
+    {% if view.hidden %}
+    <form method="post" action="/inbox/restore">
+      <input type="hidden" name="forge" value="{{ row.forge }}" />
+      <input type="hidden" name="owner" value="{{ row.owner }}" />
+      <input type="hidden" name="name" value="{{ row.name }}" />
+      <input type="hidden" name="kind" value="{{ row.kind }}" />
+      <input type="hidden" name="number" value="{{ row.number }}" />
+      <button type="submit">{{ view.restore }}</button>
+    </form>
+    {% else %}
+    <form method="post" action="/inbox/seen">
+      <input type="hidden" name="forge" value="{{ row.forge }}" />
+      <input type="hidden" name="owner" value="{{ row.owner }}" />
+      <input type="hidden" name="name" value="{{ row.name }}" />
+      <input type="hidden" name="kind" value="{{ row.kind }}" />
+      <input type="hidden" name="number" value="{{ row.number }}" />
+      <button type="submit">{{ view.seen }}</button>
+    </form>
+    <form method="post" action="/inbox/snooze">
+      <input type="hidden" name="forge" value="{{ row.forge }}" />
+      <input type="hidden" name="owner" value="{{ row.owner }}" />
+      <input type="hidden" name="name" value="{{ row.name }}" />
+      <input type="hidden" name="kind" value="{{ row.kind }}" />
+      <input type="hidden" name="number" value="{{ row.number }}" />
+      <label>{{ view.snooze_until }} <input type="text" name="until" /></label>
+      <button type="submit">{{ view.snooze }}</button>
+    </form>
+    <form method="post" action="/inbox/dismiss">
+      <input type="hidden" name="forge" value="{{ row.forge }}" />
+      <input type="hidden" name="owner" value="{{ row.owner }}" />
+      <input type="hidden" name="name" value="{{ row.name }}" />
+      <input type="hidden" name="kind" value="{{ row.kind }}" />
+      <input type="hidden" name="number" value="{{ row.number }}" />
+      <button type="submit">{{ view.dismiss }}</button>
+    </form>
+    <form method="post" action="/inbox/irrelevant">
+      <input type="hidden" name="forge" value="{{ row.forge }}" />
+      <input type="hidden" name="owner" value="{{ row.owner }}" />
+      <input type="hidden" name="name" value="{{ row.name }}" />
+      <input type="hidden" name="kind" value="{{ row.kind }}" />
+      <input type="hidden" name="number" value="{{ row.number }}" />
+      <input type="hidden" name="signals" value="{{ row.signals }}" />
+      <button type="submit">{{ view.irrelevant }}</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
