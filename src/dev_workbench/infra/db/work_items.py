@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from types import MappingProxyType
 
+from dev_workbench.domain.issue import Issue
 from dev_workbench.domain.ports import ItemFilter
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.shared.enums import ItemKind, Part, ScopeName
@@ -274,19 +275,26 @@ def _materialize(
     row: sqlite3.Row,
     parts: frozenset[Part] | None,
 ) -> WorkItem:
-    if ref.kind != ItemKind.PULL_REQUEST:
-        raise InvalidInputError("sqlite repository currently materializes pull requests only")
     wanted = None if parts is None else parts | {Part.SUMMARY}
     summary = _stored_summary(row)
     loaded = {
         part: _visible(_load_fetched(connection, ref, part), summary.data.head_sha, part, wanted)
         for part in _DETAIL_PARTS
     }
+    activities = loaded[Part.ACTIVITIES]
+    links = loaded[Part.LINKS]
+    if ref.kind == ItemKind.ISSUE:
+        return Issue(
+            ref=ref,
+            summary=summary.data,
+            activities=None if activities is None else _expect(activities.data, Activities),
+            links=None if links is None else _expect(links.data, Links),
+        )
+    if ref.kind != ItemKind.PULL_REQUEST:
+        raise InvalidInputError(f"unsupported item kind: {ref.kind}")
     files = loaded[Part.FILES]
     checks = loaded[Part.CHECKS]
     reviews = loaded[Part.REVIEWS]
-    activities = loaded[Part.ACTIVITIES]
-    links = loaded[Part.LINKS]
     return PullRequest(
         ref=ref,
         summary=summary.data,

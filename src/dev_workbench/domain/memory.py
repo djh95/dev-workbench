@@ -9,6 +9,7 @@ from datetime import datetime
 from types import MappingProxyType
 
 from dev_workbench.domain.agent_session import AgentSession, require_session_text
+from dev_workbench.domain.issue import Issue
 from dev_workbench.domain.ports import ItemFilter, SyncState, SyncStatus
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.shared.enums import (
@@ -217,15 +218,22 @@ class MemoryWorkItemRepository:
     def _materialize(
         self, ref: ItemRef, stored: _Stored, parts: frozenset[Part] | None
     ) -> WorkItem:
-        if ref.kind != ItemKind.PULL_REQUEST:
-            raise InvalidInputError("memory repository currently materializes pull requests only")
         wanted = None if parts is None else parts | {Part.SUMMARY}
         head = stored.summary.data.head_sha
+        activities = _visible(stored.activities, head, Part.ACTIVITIES, wanted)
+        links = _visible(stored.links, head, Part.LINKS, wanted)
+        if ref.kind == ItemKind.ISSUE:
+            return Issue(
+                ref=ref,
+                summary=stored.summary.data,
+                activities=None if activities is None else activities.data,
+                links=None if links is None else links.data,
+            )
+        if ref.kind != ItemKind.PULL_REQUEST:
+            raise InvalidInputError(f"unsupported item kind: {ref.kind}")
         files = _visible(stored.files, head, Part.FILES, wanted)
         checks = _visible(stored.checks, head, Part.CHECKS, wanted)
         reviews = _visible(stored.reviews, head, Part.REVIEWS, wanted)
-        activities = _visible(stored.activities, head, Part.ACTIVITIES, wanted)
-        links = _visible(stored.links, head, Part.LINKS, wanted)
         return PullRequest(
             ref=ref,
             summary=stored.summary.data,
