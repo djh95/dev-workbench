@@ -21,6 +21,7 @@ from dev_workbench.domain.shared import (
     ActivityKind,
     ChangedFile,
     Files,
+    InvalidInputError,
     ItemKind,
     ItemRef,
     ItemState,
@@ -351,8 +352,25 @@ def test_same_file_signal_ignores_my_own_open_pr() -> None:
         author=ME,
         files=Files(files=(ChangedFile(path="src/app.py", additions=1, deletions=0),)),
     )
-    ctx = _ctx(my_open_files={REPO: frozenset({"src/app.py"})})
+    ctx = RelevanceContext(
+        my_items=frozenset({MY_PR}),
+        my_open_files={REPO: frozenset({"src/app.py"})},
+        followed=frozenset(),
+        catalog=_Catalog(),
+        my_open_pr_files={MY_PR: frozenset({"src/app.py"})},
+    )
     assert SameFileSignal().match(item, VIEWER, ctx) is None
+
+
+def test_same_file_signal_requires_per_pr_files_for_my_open_pr() -> None:
+    item = _pr(
+        ref=MY_PR,
+        author=ME,
+        files=Files(files=(ChangedFile(path="src/app.py", additions=1, deletions=0),)),
+    )
+    ctx = _ctx(my_open_files={REPO: frozenset({"src/app.py"})})
+    with pytest.raises(InvalidInputError, match="my_open_pr_files"):
+        SameFileSignal().match(item, VIEWER, ctx)
 
 
 def test_same_file_signal_matches_another_of_my_open_prs() -> None:

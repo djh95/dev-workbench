@@ -10,6 +10,7 @@ from typing import Protocol
 from dev_workbench.domain.pull_request import PullRequest
 from dev_workbench.domain.repo_policy import RepoPolicy, RepositoryCatalog
 from dev_workbench.domain.shared.enums import ActivityKind, ItemState
+from dev_workbench.domain.shared.errors import InvalidInputError
 from dev_workbench.domain.shared.parts import Files
 from dev_workbench.domain.shared.values import Account, ItemRef, Reason, RepoRef, freeze_map
 from dev_workbench.domain.viewer import Viewer
@@ -37,7 +38,10 @@ _PUBLIC_FILES = frozenset(
 
 @dataclass(frozen=True)
 class RelevanceContext:
-    """跨条目相关性判断所需的个人上下文。"""
+    """跨条目相关性判断所需的个人上下文。
+
+    评估我的开放 PR 的同文件信号时，调用方必须填按条目的 `my_open_pr_files`。
+    """
 
     my_items: frozenset[ItemRef]
     my_open_files: Mapping[RepoRef, frozenset[str]]
@@ -156,7 +160,7 @@ class SameFileSignal:
         files = _files(item)
         if files is None:
             return None
-        mine = _other_open_files(item, viewer, ctx, files)
+        mine = _other_open_files(item, viewer, ctx)
         shared = {
             changed.path
             for changed in files.files
@@ -202,20 +206,16 @@ def _is_my_open_pr(item: WorkItem, viewer: Viewer, ctx: RelevanceContext) -> boo
     )
 
 
-def _other_open_files(
-    item: WorkItem, viewer: Viewer, ctx: RelevanceContext, files: Files
-) -> frozenset[str]:
-    repo_files = ctx.my_open_files.get(item.ref.repo, frozenset())
+def _other_open_files(item: WorkItem, viewer: Viewer, ctx: RelevanceContext) -> frozenset[str]:
     if not _is_my_open_pr(item, viewer, ctx):
-        return repo_files
-    if ctx.my_open_pr_files:
-        others: set[str] = set()
-        for ref, paths in ctx.my_open_pr_files.items():
-            if ref != item.ref and ref.repo == item.ref.repo:
-                others.update(paths)
-        return frozenset(others)
-    # 只有仓库汇总时，去掉当前条目自己的文件，避免和自己命中同文件。
-    return repo_files - {changed.path for changed in files.files}
+        return ctx.my_open_files.get(item.ref.repo, frozenset())
+    if not ctx.my_open_pr_files:
+        raise InvalidInputError("my_open_pr_files is required when evaluating my open pull request")
+    others: set[str] = set()
+    for ref, paths in ctx.my_open_pr_files.items():
+        if ref != item.ref and ref.repo == item.ref.repo:
+            others.update(paths)
+    return frozenset(others)
 
 
 def _human_mentions(author: Account | None, body: str, viewer: Viewer, policy: RepoPolicy) -> bool:
