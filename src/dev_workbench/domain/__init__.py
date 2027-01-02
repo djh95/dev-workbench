@@ -30,6 +30,7 @@ from dev_workbench.domain.ports import (
     WorkItemRepository,
 )
 from dev_workbench.domain.pull_request import PullRequest
+from dev_workbench.domain.relevance import RelevanceContext, RelevanceSignal
 from dev_workbench.domain.repo_policy import RepoPolicy, RepositoryCatalog
 from dev_workbench.domain.review_progress import ReviewProgress
 from dev_workbench.domain.usage_log import EmptyUsageLog
@@ -59,6 +60,8 @@ __all__ = [
     "MemoryTrackingRepository",
     "MemoryWorkItemRepository",
     "PullRequest",
+    "RelevanceContext",
+    "RelevanceSignal",
     "RepoPolicy",
     "RepositoryCatalog",
     "ReviewProgress",

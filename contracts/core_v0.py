@@ -20,8 +20,9 @@ from dev_workbench.domain import (
     ForgeGateway,
     Issue,  # noqa: F401  # C1 落地后草案改为从正式代码导入
     PullRequest,  # noqa: F401  # 已落地，草案改为从正式代码导入
+    RelevanceContext,  # noqa: F401  # C3 落地后草案改为从正式代码导入
+    RelevanceSignal,  # noqa: F401  # C3 落地后草案改为从正式代码导入
     RepoPolicy,  # noqa: F401  # 已落地，草案改为从正式代码导入
-    RepositoryCatalog,
     ReviewProgress,  # noqa: F401  # B1 落地后草案改为从正式代码导入
     SyncStatus,
     TrackingRepository,  # noqa: F401  # B1 落地后草案改为从正式代码导入
@@ -38,7 +39,6 @@ from dev_workbench.domain.shared import (
     Part,
     PartStamp,
     Reason,
-    RepoRef,
     ScopeName,
     Turn,
 )
@@ -75,26 +75,12 @@ def _optional_utc(value: datetime | None, label: str) -> datetime | None:
 # A13 已落地：LocalAgent。从正式代码导入。
 # A18 已落地：条目会话服务。A14 已扩展菜单用例。从正式代码导入。
 # C1 已落地：Issue。
+# C3 已落地：RelevanceContext、RelevanceSignal。从正式代码导入。
 # B1 已落地：Snooze、UserTracking、ReviewProgress、TrackingRepository。从正式代码导入。
 # B12 已落地：ReviewRow、ReviewService、TrackingService。从正式代码导入。
 
 # ---------- 领域对象（只列跨模块使用的成员） ----------
-
-
-@dataclass(frozen=True)
-class RelevanceContext:
-    my_items: frozenset[ItemRef]
-    my_open_files: Mapping[RepoRef, frozenset[str]]
-    followed: frozenset[ItemRef]
-    catalog: RepositoryCatalog
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "my_open_files", _freeze_map(self.my_open_files))
-
-
-class RelevanceSignal(Protocol):
-    def match(self, item: WorkItem, viewer: Viewer, ctx: RelevanceContext) -> Reason | None: ...
-
+# C3 已落地：RelevanceContext、RelevanceSignal。从 dev_workbench.domain 导入。
 
 # ---------- 基础设施接口 ----------
 # F4 已落地：Clock、Batch、ForgeGateway、SearchQuery、FetchResult、ItemFilter、WorkItemRepository。
