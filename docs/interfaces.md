@@ -28,7 +28,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `TrackingService`、`ReviewRow`、`ReviewService`（协议与假实现） | B12 | B12 已落地协议与内存假实现；B2 SQLite 服务与撤销令牌；B7 已落地筛选、大改动与本地标记；B13 只读待我检视页；B14 待我检视页本地标记 | 服务、页面、命令行 |
 | `RelevanceSignal`、`RelevanceContext` | C3 | C3 已落地。评估我的开放 PR 的同文件信号时，调用方必须填按条目的 `my_open_pr_files`，缺省失败 | 收件箱、诊断 |
 | `InboxSource`、`InboxService` | C5 | C5 已落地接口、聚合与四个来源；首页来源由 `app.py` 注入 | 收件箱、命令行 |
-| `DetailService` | C7 | C7 | 详情页 |
+| `DetailService` | C7 | C7 已落地详情服务 | 详情页 |
 | `DiagnosisService` | C11 | C11 | 诊断页 |
 | `SearchService` | C15 | C15 | 顶部搜索、命令行、模糊搜索 |
 | `ModelClient`、`ItemSummaryService`、`FuzzySearchService` | C16–C18 | C16–C18 | 列表、详情页、搜索 |
