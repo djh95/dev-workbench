@@ -12,12 +12,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from dev_workbench.pages.base import Page
-from dev_workbench.pages.components.sync_bar import bar_from_request
+from dev_workbench.pages.components.sync_bar import build_sync_bar
 from dev_workbench.pages.copy import LAYOUT_COPY, text
 from dev_workbench.pages.inbox.view_model import build_view
 from dev_workbench.pages.security import current_csrf
 from dev_workbench.services.inbox import InboxService
 from dev_workbench.services.session import SessionService
+from dev_workbench.services.sync import SyncStatusReader
 from dev_workbench.services.tracking import ItemKind, ItemRef, RepoRef, TrackingService, UndoToken
 
 _TEMPLATES = Jinja2Templates(
@@ -36,11 +37,16 @@ class InboxPage(Page):
     required_capability = None
 
     def __init__(
-        self, inbox: InboxService, tracking: TrackingService, session: SessionService
+        self,
+        inbox: InboxService,
+        tracking: TrackingService,
+        session: SessionService,
+        sync: SyncStatusReader,
     ) -> None:
         self._inbox = inbox
         self._tracking = tracking
         self._session = session
+        self._sync = sync
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -60,14 +66,14 @@ class InboxPage(Page):
                     "brand": text(LAYOUT_COPY, "layout.brand"),
                     "csrf_token": current_csrf(request),
                     "view": view,
-                    "sync_bar": bar_from_request(request),
+                    "sync_bar": build_sync_bar(self._sync.status()),
                 }
             )
             return HTMLResponse(html)
 
         @router.post("/refresh")
         def refresh(request: Request) -> RedirectResponse:
-            request.app.state.sync_status.request_run()
+            self._sync.request_run()
             return _back(request, None)
 
         for action in _ACTIONS:

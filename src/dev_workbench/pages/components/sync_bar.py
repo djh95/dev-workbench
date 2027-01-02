@@ -5,10 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from fastapi import Request
-
 from dev_workbench.pages.copy import LAYOUT_COPY, text
-from dev_workbench.services.sync import SyncStatus, SyncStatusReader
+from dev_workbench.services.sync import SyncStatus
 
 
 @dataclass(frozen=True)
@@ -17,11 +15,6 @@ class SyncBarView:
     empty: str
     refresh: str
     rows: tuple[str, ...]
-
-
-def bar_from_request(request: Request) -> SyncBarView:
-    reader: SyncStatusReader = request.app.state.sync_status
-    return build_sync_bar(reader.status())
 
 
 def build_sync_bar(statuses: Sequence[SyncStatus]) -> SyncBarView:

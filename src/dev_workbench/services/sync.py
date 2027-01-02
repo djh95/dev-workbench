@@ -70,20 +70,6 @@ class SyncStatusReader(Protocol):
     def request_run(self) -> bool: ...
 
 
-class StoredSyncStatus:
-    """从同步状态仓储读取当前使用者的进度。"""
-
-    def __init__(self, states: SyncStateRepository, owner_id: str) -> None:
-        self._states = states
-        self._owner_id = owner_id
-
-    def status(self) -> Sequence[SyncStatus]:
-        return self._states.statuses(self._owner_id)
-
-    def request_run(self) -> bool:
-        return False
-
-
 class SyncService:
     """按来源执行同步一轮，并把水位和状态按 owner_id 分开保存。"""
 

@@ -43,6 +43,7 @@ from dev_workbench.services.handoff import LocalHandoffService
 from dev_workbench.services.item_session import LocalItemSessionService, RepoSessionConfig
 from dev_workbench.services.my_prs import ItemCard
 from dev_workbench.services.review import MemoryReviewService, ReviewRow
+from dev_workbench.services.sync import SyncStatus
 
 REPO = RepoRef(forge="github", owner="octo", name="demo")
 WHEN = datetime(2026, 12, 31, 8, 0, tzinfo=UTC)
@@ -63,6 +64,14 @@ class _Catalog:
 class _Session:
     def current_viewer(self) -> Viewer:
         return Viewer(owner_id="1", me=ME, watched_paths={REPO: ("src",)})
+
+
+class _Sync:
+    def status(self) -> Sequence[SyncStatus]:
+        return ()
+
+    def request_run(self) -> bool:
+        return False
 
 
 def _login(client: TestClient, app_state: object) -> None:
@@ -161,6 +170,7 @@ def _session_client(
         FrozenClock(NOW).now,
         sessions,
         LocalHandoffService(items, _Catalog(), FrozenClock(NOW), service),
+        _Sync(),
     )
     app = create_app(tmp_path / "data", pages=[page])
     client = TestClient(app, base_url="http://127.0.0.1")
