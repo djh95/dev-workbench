@@ -38,6 +38,7 @@ from dev_workbench.infra.paths import config_file, data_dir, database_file, ensu
 from dev_workbench.infra.session_key import SessionKeyStore
 from dev_workbench.pages.base import Page
 from dev_workbench.pages.copy import LAYOUT_COPY, text
+from dev_workbench.pages.inbox import InboxPage
 from dev_workbench.pages.my_prs import MyPrsPage
 from dev_workbench.pages.review_queue import ReviewQueuePage
 from dev_workbench.pages.security import LoginCodes, attach_guard, current_csrf
@@ -117,6 +118,7 @@ def assemble(
     item_sessions = _item_sessions(data_dir, config, catalog, items, clock)
     chosen: dict[str, Page] = {}
     for page in (
+        InboxPage(inbox, session),
         MyPrsPage(my_prs, session, clock.now, item_sessions, handoff),
         ReviewQueuePage(review, session, clock.now, item_sessions, handoff),
         *pages,

@@ -1,0 +1,25 @@
+"""收件箱页文案。"""
+
+INBOX_COPY: dict[str, str] = {
+    "inbox.title": "收件箱",
+    "inbox.empty": "当前没有需要处理的条目。",
+    "inbox.group.reply": "等我回复",
+    "inbox.group.my_prs": "我的 PR",
+    "inbox.group.review": "待我检视",
+    "inbox.group.watch": "值得一看",
+    "inbox.why": "为什么在这里",
+    "inbox.reason.mentioned": "@我",
+    "inbox.reason.thread_reply": "线程有新回复",
+    "inbox.reason.awaiting_reply": "等我回复",
+    "inbox.reason.participated": "我参与的",
+    "inbox.reason.referenced": "引用我",
+    "inbox.reason.watched_path": "负责路径",
+    "inbox.reason.same_file": "改同一文件",
+    "inbox.reason.keyword": "关键词",
+    "inbox.reason.followed": "手动关注",
+    "inbox.reason.assigned": "指派给我",
+    "inbox.reason.reply": "等我回复",
+    "inbox.reason.my_prs": "我的 PR",
+    "inbox.reason.review": "待我检视",
+    "inbox.reason.watch": "值得一看",
+}
