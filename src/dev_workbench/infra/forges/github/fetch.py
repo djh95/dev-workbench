@@ -32,7 +32,12 @@ from dev_workbench.domain.shared.parts import (
 )
 from dev_workbench.domain.shared.values import Account, CommitSha, ItemRef
 from dev_workbench.infra.forges.github.fetch_links import TIMELINE, drain_links, links_of
-from dev_workbench.infra.forges.github.fetch_pages import drain_checks, drain_reviews
+from dev_workbench.infra.forges.github.fetch_pages import (
+    FILE_LIMIT,
+    drain_checks,
+    drain_files,
+    drain_reviews,
+)
 
 _DETAIL = frozenset({Part.FILES, Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES, Part.LINKS})
 _FILE_PAGE = 100
@@ -99,6 +104,8 @@ def _attach(
     if not isinstance(node, dict):
         return patch, cost
     filled = dict(node)
+    if Part.FILES in parts and ref.kind == ItemKind.PULL_REQUEST:
+        cost += drain_files(api, ref, filled)
     if Part.CHECKS in parts and ref.kind == ItemKind.PULL_REQUEST:
         cost += drain_checks(api, ref, filled)
     if Part.REVIEWS in parts and ref.kind == ItemKind.PULL_REQUEST:
@@ -114,7 +121,7 @@ def _query(kind: ItemKind, parts: frozenset[Part]) -> str:
         if Part.FILES in parts:
             fields.append(
                 f"changedFiles files(first:{_FILE_PAGE})"
-                "{pageInfo{hasNextPage} nodes{path additions deletions}}"
+                "{pageInfo{hasNextPage endCursor} nodes{path additions deletions}}"
             )
         if Part.CHECKS in parts:
             fields.append(
@@ -204,6 +211,8 @@ def _files(node: Mapping[str, object]) -> Files:
     page = block.get("pageInfo") if isinstance(block, dict) else None
     more = isinstance(page, dict) and bool(page.get("hasNextPage"))
     if isinstance(total, int) and total > len(items):
+        more = True
+    if len(items) >= FILE_LIMIT and (more or (isinstance(total, int) and total > FILE_LIMIT)):
         more = True
     return Files(items, complete=not more, total_count=total if isinstance(total, int) else None)
 

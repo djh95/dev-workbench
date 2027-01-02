@@ -21,6 +21,7 @@ from dev_workbench.domain.shared.parts import Fetched, ItemPatch, Summary
 from dev_workbench.domain.shared.values import Account, CommitSha, ItemRef, RepoRef
 from dev_workbench.infra.clock import UtcClock
 from dev_workbench.infra.forges.github.fetch import fetch_items
+from dev_workbench.infra.forges.github.fetch_pages import attach_list_files
 
 _SEARCH = (  # 字段对照 cli/cli api/query_builder.go（MIT）
     "query($q:String!,$cursor:String,$n:Int!){search(query:$q,type:ISSUE,first:$n,after:$cursor){"
@@ -94,7 +95,6 @@ class GitHubGateway:
         cursor: str | None,
         parts: frozenset[Part] = frozenset({Part.SUMMARY}),
     ) -> Batch[ItemPatch]:
-        del parts
         page = 1 if cursor is None else _page(cursor)
         collection = "pulls" if kind == ItemKind.PULL_REQUEST else "issues"
         state = "open" if since is None else "all"
@@ -107,14 +107,18 @@ class GitHubGateway:
             raise ForgeUnavailableError("repository is inaccessible")
         rows = _array(result.body)
         patches = tuple(_patch(repo, kind, row, self._clock.now()) for row in rows)
+        cost = 1
+        if Part.FILES in parts and kind == ItemKind.PULL_REQUEST:
+            patches, extra = attach_list_files(self._api, self._clock, patches)
+            cost += extra
         if (
             since is not None
             and patches
             and all(item.summary.data.updated_at < since for item in patches if item.summary)
         ):
-            return Batch(patches, None, cost=1)
+            return Batch(patches, None, cost=cost)
         nxt = str(page + 1) if len(rows) == self._page_size else None
-        return Batch(patches, nxt, cost=1)
+        return Batch(patches, nxt, cost=cost)
 
     def fetch(self, refs: Sequence[ItemRef], parts: frozenset[Part]) -> FetchResult:
         return fetch_items(self._api, self._clock, refs, parts)

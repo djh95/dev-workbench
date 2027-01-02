@@ -1,0 +1,15 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "files": {
+          "pageInfo": {"hasNextPage": false, "endCursor": "files-2"},
+          "nodes": [
+            {"path": "src/c.py", "additions": 4, "deletions": 0}
+          ]
+        }
+      }
+    },
+    "rateLimit": {"cost": 1}
+  }
+}
