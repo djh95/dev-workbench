@@ -1,0 +1,17 @@
+{
+  "data": {
+    "repository": {
+      "p1": {
+        "changedFiles": 2,
+        "files": {
+          "pageInfo": {"hasNextPage": false, "endCursor": "files-1"},
+          "nodes": [
+            {"path": "src/a.py", "additions": 2, "deletions": 0},
+            {"path": "docs/readme.md", "additions": 1, "deletions": 0}
+          ]
+        }
+      }
+    },
+    "rateLimit": {"cost": 1}
+  }
+}

@@ -2,12 +2,87 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
+from dev_workbench.domain.ports import Clock
+from dev_workbench.domain.shared.enums import ItemKind
 from dev_workbench.domain.shared.errors import ForgeUnavailableError
+from dev_workbench.domain.shared.parts import Fetched, ItemPatch
 from dev_workbench.domain.shared.values import ItemRef
 
 _ACTOR = "login databaseId __typename"
+_FILE_PAGE = 100
+FILE_LIMIT = 3000  # GitHub 单个 PR 文件列表上限
+
+
+def drain_files(api: object, ref: ItemRef, node: dict[str, object]) -> int:
+    from dev_workbench.infra.forges.github.gateway import GhApi
+
+    if not isinstance(api, GhApi):
+        raise TypeError("api must be GhApi")
+    block = node.get("files")
+    if not isinstance(block, dict):
+        return 0
+    cost = 0
+    while True:
+        rows = block.get("nodes")
+        count = len(rows) if isinstance(rows, list) else 0
+        if count >= FILE_LIMIT:
+            return cost
+        cursor = _next(block)
+        if cursor is None:
+            return cost
+        data = api.graphql(
+            "query($owner:String!,$name:String!,$n:Int!,$after:String){"
+            "repository(owner:$owner,name:$name){pullRequest(number:$n){"
+            f"files(first:{_FILE_PAGE},after:$after)"
+            "{pageInfo{hasNextPage endCursor} nodes{path additions deletions}}}}}"
+            " rateLimit{cost}}",
+            {"owner": ref.repo.owner, "name": ref.repo.name, "n": ref.number, "after": cursor},
+        )
+        cost += _cost(data)
+        _extend(block, _pr(data).get("files"))
+
+
+def attach_list_files(
+    api: object, clock: Clock, patches: Sequence[ItemPatch]
+) -> tuple[tuple[ItemPatch, ...], int]:
+    """给仓库列表里的 PR 同批附上文件列表。"""
+    from dev_workbench.infra.forges.github.fetch import _files
+    from dev_workbench.infra.forges.github.gateway import GhApi
+
+    if not isinstance(api, GhApi):
+        raise TypeError("api must be GhApi")
+    refs = tuple(patch.ref for patch in patches if patch.ref.kind == ItemKind.PULL_REQUEST)
+    if not refs:
+        return tuple(patches), 0
+    aliases = " ".join(
+        f"p{ref.number}:pullRequest(number:{ref.number})"
+        "{changedFiles files(first:100){pageInfo{hasNextPage endCursor} "
+        "nodes{path additions deletions}}}"
+        for ref in refs
+    )
+    data = api.graphql(
+        "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){"
+        f"{aliases}}} rateLimit{{cost}}}}",
+        {"owner": refs[0].repo.owner, "name": refs[0].repo.name},
+    )
+    repo = data.get("repository")
+    nodes = repo if isinstance(repo, dict) else {}
+    cost = _cost(data)
+    now = clock.now()
+    filled: dict[ItemRef, ItemPatch] = {}
+    for patch in patches:
+        if patch.ref.kind != ItemKind.PULL_REQUEST:
+            continue
+        raw = nodes.get(f"p{patch.ref.number}")
+        if not isinstance(raw, dict):
+            continue
+        node = dict(raw)
+        cost += drain_files(api, patch.ref, node)
+        head = patch.summary.data.head_sha if patch.summary else None
+        filled[patch.ref] = ItemPatch(patch.ref, patch.summary, Fetched(_files(node), now, head))
+    return tuple(filled.get(patch.ref, patch) for patch in patches), cost
 
 
 def drain_checks(api: object, ref: ItemRef, node: dict[str, object]) -> int:

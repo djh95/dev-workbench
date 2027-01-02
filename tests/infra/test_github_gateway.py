@@ -270,6 +270,73 @@ def test_updated_in_repo_pages_and_stops_before_since() -> None:
     batch = gateway.updated_in_repo(REPO, ItemKind.PULL_REQUEST, WHEN, None)
     assert batch.items
     assert batch.next_cursor is None
+    assert batch.items[0].files is None
+
+
+def test_updated_in_repo_attaches_files_in_same_batch() -> None:
+    row = {
+        "number": 1,
+        "title": "hello",
+        "body": "",
+        "html_url": "https://example.com/1",
+        "state": "open",
+        "created_at": "2026-12-30T06:00:00Z",
+        "updated_at": "2026-12-31T06:00:00Z",
+        "user": {"login": "me", "id": 1, "type": "User"},
+        "draft": False,
+        "head": {"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    }
+    gateway, scripted = _gateway(
+        [
+            _ok([row]),
+            GhResult(status=200, headers={}, body=_fixture("github_repo_pr_files.json")),
+        ]
+    )
+    batch = gateway.updated_in_repo(
+        REPO,
+        ItemKind.PULL_REQUEST,
+        None,
+        None,
+        frozenset({Part.SUMMARY, Part.FILES}),
+    )
+    assert batch.cost == 2
+    files = batch.items[0].files
+    assert files is not None
+    assert files.data.complete is True
+    assert files.data.total_count == 2
+    assert [item.path for item in files.data.files] == ["src/a.py", "docs/readme.md"]
+    assert "p1:pullRequest" in (scripted.calls[1][1] or "")
+
+
+def test_fetch_marks_files_incomplete_over_platform_limit() -> None:
+    nodes = [{"path": f"src/f{index}.py", "additions": 1, "deletions": 0} for index in range(3000)]
+    detail = {
+        "data": {
+            "repository": {
+                "pullRequest": {
+                    "changedFiles": 3001,
+                    "files": {
+                        "pageInfo": {"hasNextPage": False, "endCursor": "files-end"},
+                        "nodes": nodes,
+                    },
+                    "mergeable": "MERGEABLE",
+                    "mergeStateStatus": "CLEAN",
+                    "commits": {"nodes": []},
+                }
+            },
+            "rateLimit": {"cost": 1},
+        }
+    }
+    gateway, _ = _gateway([_ok(_pr_row()), _ok(detail)])
+    result = gateway.fetch(
+        (ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),),
+        frozenset({Part.FILES}),
+    )
+    files = result.patches[0].files
+    assert files is not None
+    assert files.data.complete is False
+    assert files.data.total_count == 3001
+    assert len(files.data.files) == 3000
 
 
 def test_codeowners_reads_first_existing_file() -> None:
@@ -331,7 +398,13 @@ def _pr_row() -> dict[str, object]:
 
 def test_fetch_returns_only_requested_parts() -> None:
     detail = Path(__file__).with_name("fixtures").joinpath("github_pr_detail.json").read_text()
-    gateway, scripted = _gateway([_ok(_pr_row()), GhResult(status=200, headers={}, body=detail)])
+    gateway, scripted = _gateway(
+        [
+            _ok(_pr_row()),
+            GhResult(status=200, headers={}, body=detail),
+            GhResult(status=200, headers={}, body=_fixture("github_pr_files_page2.json")),
+        ]
+    )
     result = gateway.fetch(
         (ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1),),
         frozenset({Part.FILES, Part.CHECKS}),
@@ -339,17 +412,18 @@ def test_fetch_returns_only_requested_parts() -> None:
     patch = result.patches[0]
     assert patch.summary is not None
     assert patch.files is not None
-    assert patch.files.data.complete is False
+    assert patch.files.data.complete is True
     assert patch.files.data.total_count == 3
-    assert [item.path for item in patch.files.data.files] == ["src/a.py", "src/b.py"]
+    assert [item.path for item in patch.files.data.files] == ["src/a.py", "src/b.py", "src/c.py"]
     assert patch.checks is not None
     assert patch.checks.data.state == CheckState.FAILED
     assert patch.checks.data.mergeable == Mergeable.CONFLICT
     assert patch.checks.data.failed[0].name == "check"
     assert patch.reviews is None
     assert patch.activities is None
-    assert result.cost == 3
+    assert result.cost == 4
     assert scripted.calls[1][0][3] == "POST"
+    assert "after" in (scripted.calls[2][1] or "")
 
 
 def test_fetch_maps_reviews_and_incomplete_activities() -> None:

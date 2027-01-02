@@ -17,7 +17,7 @@
         "repository": {"nameWithOwner": "octo/demo", "isPrivate": false},
         "changedFiles": 3,
         "files": {
-          "pageInfo": {"hasNextPage": true},
+          "pageInfo": {"hasNextPage": true, "endCursor": "files-1"},
           "nodes": [
             {"path": "src/a.py", "additions": 2, "deletions": 0},
             {"path": "src/b.py", "additions": 1, "deletions": 1}
