@@ -1,0 +1,23 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 1,
+      "pageInfo": {"hasNextPage": false, "endCursor": null},
+      "nodes": [
+        {
+          "number": 8,
+          "title": "closed recently",
+          "body": "",
+          "url": "https://example.com/8",
+          "state": "CLOSED",
+          "updatedAt": "2026-12-20T06:00:00Z",
+          "createdAt": "2026-12-01T06:00:00Z",
+          "closedAt": "2026-12-20T06:00:00Z",
+          "author": {"login": "me", "databaseId": 1, "__typename": "User"},
+          "repository": {"nameWithOwner": "octo/demo", "isPrivate": false}
+        }
+      ]
+    },
+    "rateLimit": {"cost": 1}
+  }
+}

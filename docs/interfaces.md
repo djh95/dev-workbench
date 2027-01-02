@@ -14,7 +14,7 @@ M4 以后的接口在对应关口通过后再定义。
 | `WorkItem` 上依赖 `Viewer`、`RepoPolicy` 的方法 | F2 | F3 | 收件箱、诊断、社区看板 |
 | `Issue` | C1 | C1 | M3 同步、规则与服务 |
 | `Viewer`、`RepoPolicy`、`RepositoryCatalog`、`Blocker`、`BlockerRule` | F3 | F3、F7、A4 | 规则与服务 |
-| `ForgeGateway` | F4 | F11 假实现；A1 实现客户端；A11 实现 `fetch`；A2 映射我创建的 PR；B3 补文件列表续页；C2 补 Issue 与「涉及我的」取数 | 同步 |
+| `ForgeGateway` | F4 | F11 假实现；A1 实现客户端；A11 实现 `fetch`；A2 映射我创建的 PR；B3 补文件列表续页；C2 补 Issue、涉及我的搜索与交叉引用 | 同步 |
 | `WorkItemRepository`、`SyncStateRepository`、`SyncState`、`SyncStatus`、`Clock` | F4 | F10 假实现；A3 写入读取；A15 查询与清理；A17 索引与范围成员；A16 同步状态 | 同步与服务 |
 | `AgentSession`、`AgentSessionRepository` | A12 | A12 内存假实现与 SQLite | 条目会话 |
 | `LocalAgent` | A13 | A13 内存假实现与 Cursor 入口；A14 补 `session_record_path` | 条目会话 |

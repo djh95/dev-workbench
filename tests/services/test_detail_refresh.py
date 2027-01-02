@@ -47,7 +47,7 @@ NEW_HEAD = CommitSha("abcdef2")
 FIRST = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=1)
 SECOND = ItemRef(repo=REPO, kind=ItemKind.PULL_REQUEST, number=2)
 VIEWER = Viewer(owner_id="owner", me=ME, aliases=(ALIAS,))
-_ALL_PARTS = frozenset({Part.FILES, Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES})
+_ALL_PARTS = frozenset({Part.FILES, Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES, Part.LINKS})
 
 
 def _summary(ref: ItemRef, **overrides: object) -> Summary:
@@ -137,7 +137,7 @@ def test_fresh_complete_parts_are_not_refetched() -> None:
     assert batch.batch.items == ()
 
 
-def test_missing_links_do_not_trigger_fetch_when_other_parts_are_fresh() -> None:
+def test_missing_links_are_fetched_when_other_parts_are_fresh() -> None:
     patch = _full_patch(FIRST)
     without_links = ItemPatch(
         ref=FIRST,
@@ -152,7 +152,7 @@ def test_missing_links_do_not_trigger_fetch_when_other_parts_are_fresh() -> None
     assert isinstance(found, PullRequest)
     assert found.links is None
     scope.next_batch(gateway, None, None)
-    assert gateway.fetches == []
+    assert gateway.fetches == [((FIRST,), frozenset({Part.LINKS}))]
 
 
 @pytest.mark.parametrize(
@@ -205,7 +205,9 @@ def test_outdated_reviews_are_refetched_when_summary_is_newer() -> None:
     gateway.put_item(patch)
     scope = DetailRefreshScope(VIEWER, items, FrozenClock(SOON))
     scope.next_batch(gateway, None, None)
-    assert gateway.fetches == [((FIRST,), frozenset({Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES}))]
+    assert gateway.fetches == [
+        ((FIRST,), frozenset({Part.CHECKS, Part.REVIEWS, Part.ACTIVITIES, Part.LINKS}))
+    ]
 
 
 def test_head_change_refetches_files_and_checks() -> None:
