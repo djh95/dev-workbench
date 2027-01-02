@@ -42,8 +42,13 @@ from dev_workbench.domain.shared import (
     ScopeName,
     Turn,
 )
+from dev_workbench.services.inbox import (  # noqa: F401  # C5 落地后草案改为从正式代码导入
+    InboxEntry,
+    InboxGroup,
+    InboxService,
+    InboxSource,
+)
 from dev_workbench.services.item_session import ItemSessionService  # noqa: F401
-from dev_workbench.services.my_prs import ItemCard
 from dev_workbench.services.review import ReviewRow, ReviewService  # noqa: F401
 from dev_workbench.services.tracking import TrackingService  # noqa: F401
 
@@ -122,23 +127,6 @@ class SyncScope(Protocol):
 # ---------- 应用服务（供页面和命令行使用） ----------
 
 
-class InboxGroup(StrEnum):
-    REPLY = "reply"
-    MY_PRS = "my_prs"
-    REVIEW = "review"
-    WATCH = "watch"
-
-
-@dataclass(frozen=True)
-class InboxEntry:
-    group: InboxGroup
-    card: ItemCard
-
-
-class InboxSource(Protocol):
-    def entries(self, viewer: Viewer, now: datetime) -> Sequence[InboxEntry]: ...
-
-
 class RelationKind(StrEnum):
     EXPLICIT = "explicit"
     MENTION = "mention"
@@ -186,10 +174,6 @@ class Diagnosis:
 class HandoffKind(StrEnum):
     PUSH_MY_PR = "push_my_pr"
     REVIEW_PR = "review_pr"
-
-
-class InboxService(Protocol):
-    def inbox(self, viewer: Viewer, only_hidden: bool = False) -> Sequence[InboxEntry]: ...
 
 
 class DetailService(Protocol):

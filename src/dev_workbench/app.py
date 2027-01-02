@@ -43,6 +43,7 @@ from dev_workbench.pages.review_queue import ReviewQueuePage
 from dev_workbench.pages.security import LoginCodes, attach_guard, current_csrf
 from dev_workbench.pages.urls import https_url
 from dev_workbench.services.handoff import HandoffKind, LocalHandoffService
+from dev_workbench.services.inbox import InboxService, LocalInboxService, default_inbox_sources
 from dev_workbench.services.item_session import LocalItemSessionService, RepoSessionConfig
 from dev_workbench.services.my_prs import (
     LocalMyPullRequestsService,
@@ -77,6 +78,7 @@ class AssembledApp:
     session: SessionService
     my_prs: MyPullRequestsService
     review: ReviewService
+    inbox: InboxService
     catalog: ConfiguredCatalog
     lock: InstanceLock
     data_dir: Path
@@ -102,7 +104,15 @@ def assemble(
     session = LocalSessionService(gateway, catalog, watched, words)
     clock = UtcClock()
     my_prs = LocalMyPullRequestsService(items, catalog, clock)
-    review = MemoryReviewService(items, MemoryTrackingRepository(), catalog, clock)
+    tracking = MemoryTrackingRepository()
+    review = MemoryReviewService(items, tracking, catalog, clock)
+    inbox = LocalInboxService(
+        default_inbox_sources(items, tracking, catalog, my_prs, review),
+        items,
+        tracking,
+        catalog,
+        clock,
+    )
     handoff = LocalHandoffService(items, catalog, clock, review)
     item_sessions = _item_sessions(data_dir, config, catalog, items, clock)
     chosen: dict[str, Page] = {}
@@ -117,12 +127,14 @@ def assemble(
     app.state.session_service = session
     app.state.my_prs = my_prs
     app.state.review = review
+    app.state.inbox = inbox
     app.state.catalog = catalog
     return AssembledApp(
         app=app,
         session=session,
         my_prs=my_prs,
         review=review,
+        inbox=inbox,
         catalog=catalog,
         lock=InstanceLock(data_dir),
         data_dir=data_dir,

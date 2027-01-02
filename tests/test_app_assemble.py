@@ -23,6 +23,8 @@ def test_catalog_is_built_from_config(tmp_path: Path) -> None:
     cards = assembled.my_prs.list(viewer)
     assert len(cards) == 1
     assert cards[0].title == "假数据 PR"
+    inbox = assembled.inbox.inbox(viewer)
+    assert any(entry.card.title == "假数据 PR" for entry in inbox)
 
 
 def test_assembled_app_serves_home_with_fake_data(tmp_path: Path) -> None:
