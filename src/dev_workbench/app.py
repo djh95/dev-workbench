@@ -55,7 +55,6 @@ from dev_workbench.services.my_prs import (
 )
 from dev_workbench.services.review import MemoryReviewService, ReviewService
 from dev_workbench.services.session import LocalSessionService, SessionService
-from dev_workbench.services.tracking import MemoryTrackingService
 
 _JSON_FORMAT_VERSION = 1
 
@@ -107,8 +106,7 @@ def assemble(
     clock = UtcClock()
     my_prs = LocalMyPullRequestsService(items, catalog, clock)
     tracking = MemoryTrackingRepository()
-    tracking_service = MemoryTrackingService(tracking, items, clock)
-    review = MemoryReviewService(items, tracking, catalog, clock, tracking_service)
+    review = MemoryReviewService(items, tracking, catalog, clock)
     inbox = LocalInboxService(
         default_inbox_sources(items, tracking, catalog, my_prs, review),
         items,
@@ -120,7 +118,7 @@ def assemble(
     item_sessions = _item_sessions(data_dir, config, catalog, items, clock)
     chosen: dict[str, Page] = {}
     for page in (
-        InboxPage(inbox, tracking_service, session),
+        InboxPage(inbox, session),
         MyPrsPage(my_prs, session, clock.now, item_sessions, handoff),
         ReviewQueuePage(review, session, clock.now, item_sessions, handoff),
         *pages,
